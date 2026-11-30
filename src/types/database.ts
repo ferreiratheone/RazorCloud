@@ -128,6 +128,7 @@ export interface TimeSlot {
   time: string; // "14:00"
   available: boolean;
   isoString: string;
+  availableBarberIds?: string[];
 }
 
 // --- PLANOS MENSAIS E ASSINATURAS (CLUBE VIP) ---

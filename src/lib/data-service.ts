@@ -2000,10 +2000,34 @@ export const DataService = {
         }
       }
 
+      let slotAvailableBarberIds: string[] | undefined = undefined;
+      if (available) {
+        if (isSpecificBarber) {
+          slotAvailableBarberIds = [barberId];
+        } else {
+          // Lista de barbeiros que estão livres neste horário
+          const busyBarbers = new Set<string>();
+          for (const apt of occupiedSlots) {
+            if (apt.status === 'cancelled') continue;
+            const aptStart = new Date(apt.start_time).getTime();
+            const aptEnd = new Date(apt.end_time).getTime();
+            const candidateStart = slotStart.getTime();
+            const candidateEnd = slotEnd.getTime();
+            if (candidateStart < aptEnd && candidateEnd > aptStart) {
+              busyBarbers.add(apt.user_id);
+            }
+          }
+          slotAvailableBarberIds = team
+            .filter(t => t.active !== false && !busyBarbers.has(t.id))
+            .map(t => t.id);
+        }
+      }
+
       slots.push({
         time: timeString,
         available,
         isoString: slotStart.toISOString(),
+        availableBarberIds: slotAvailableBarberIds,
       });
 
       currentMinutes += intervalMinutes;

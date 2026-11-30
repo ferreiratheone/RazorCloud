@@ -56,7 +56,7 @@ export function AgendaTab({ organization, currentUser, onNavigateTab, onViewPubl
   async function loadData() {
     try {
       const [apts, srvs, teamList, schedList] = await Promise.all([
-        DataService.getAppointments(organization.id, selectedDate, isOwner ? undefined : currentUser.id),
+        DataService.getAppointments(organization.id, selectedDate),
         DataService.getServices(organization.id),
         DataService.getTeam(organization.id),
         DataService.getSchedules(organization.id),
@@ -138,28 +138,25 @@ export function AgendaTab({ organization, currentUser, onNavigateTab, onViewPubl
     return appointments
       .filter(a => a.status === statusFilter)
       .filter(a => {
-        if (!isOwner) return a.user_id === currentUser.id;
         if (selectedBarberFilter === 'all') return true;
         return a.user_id === selectedBarberFilter;
       });
-  }, [appointments, statusFilter, selectedBarberFilter, isOwner, currentUser.id]);
+  }, [appointments, statusFilter, selectedBarberFilter]);
 
   // Métricas do dia (adaptadas ao filtro do barbeiro)
   const activeAppointments = useMemo(() => {
     return appointments
       .filter(a => a.status !== 'cancelled')
       .filter(a => {
-        if (!isOwner) return a.user_id === currentUser.id;
         if (selectedBarberFilter === 'all') return true;
         return a.user_id === selectedBarberFilter;
       });
-  }, [appointments, selectedBarberFilter, isOwner, currentUser.id]);
+  }, [appointments, selectedBarberFilter]);
 
   const totalRevenue = activeAppointments.reduce((acc, a) => acc + (Number(a.price) || 0), 0);
   const totalCompleted = appointments
     .filter(a => a.status === 'completed')
     .filter(a => {
-      if (!isOwner) return a.user_id === currentUser.id;
       if (selectedBarberFilter === 'all') return true;
       return a.user_id === selectedBarberFilter;
     }).length;
@@ -260,18 +257,23 @@ export function AgendaTab({ organization, currentUser, onNavigateTab, onViewPubl
 
         {/* Linha de Controles de Filtros e Botão no Desktop */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto">
-          <div className={`grid ${isOwner && team.length > 0 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 w-full sm:w-auto`}>
-            {/* Seletor de Barbeiro para o Dono */}
-            {isOwner && team.length > 0 && (
-              <div className="relative w-full sm:w-44 min-w-0">
+          <div className={`grid ${team.length > 0 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 w-full sm:w-auto`}>
+            {/* Seletor de Barbeiro / Equipe */}
+            {team.length > 0 && (
+              <div className="relative w-full sm:w-48 min-w-0">
                 <select
                   value={selectedBarberFilter}
                   onChange={(e) => setSelectedBarberFilter(e.target.value)}
                   className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-zinc-700 truncate"
                 >
-                  <option value="all">💈 Todos Barbeiros</option>
+                  <option value="all">💈 Todos Barbeiros ({appointments.length})</option>
+                  {!isOwner && (
+                    <option value={currentUser.id}>⭐ Meus Agendamentos ({appointments.filter(a => a.user_id === currentUser.id).length})</option>
+                  )}
                   {team.map(t => (
-                    <option key={t.id} value={t.id}>{t.full_name}</option>
+                    <option key={t.id} value={t.id}>
+                      {t.id === currentUser.id ? `⭐ ${t.full_name} (Você)` : t.full_name} ({appointments.filter(a => a.user_id === t.id).length})
+                    </option>
                   ))}
                 </select>
               </div>
@@ -495,7 +497,9 @@ export function AgendaTab({ organization, currentUser, onNavigateTab, onViewPubl
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                          <h4 className="font-bold text-xs sm:text-sm text-white truncate">{apt.client_name}</h4>
+                          <h4 className="font-bold text-xs sm:text-sm text-white truncate">
+                            {apt.client_name || 'Cliente (Sem Nome)'}
+                          </h4>
                           
                           {apt.is_subscription && (
                             <span className="text-[9px] sm:text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded-full font-bold flex items-center gap-1">
@@ -521,15 +525,14 @@ export function AgendaTab({ organization, currentUser, onNavigateTab, onViewPubl
                           <span className="text-zinc-600">•</span>
                           <span className="flex items-center gap-1">
                             <User className="w-3 h-3 text-zinc-500" /> {barberName}
+                            {apt.user_id === currentUser.id && (
+                              <span className="text-[9px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-1.5 py-0.2 rounded-full font-bold ml-1">Seu</span>
+                            )}
                           </span>
-                          {apt.client_phone && (
-                            <>
-                              <span className="text-zinc-600">•</span>
-                              <span className="flex items-center gap-1 text-zinc-400 font-mono">
-                                <Phone className="w-3 h-3 text-zinc-500" /> {apt.client_phone}
-                              </span>
-                            </>
-                          )}
+                          <span className="text-zinc-600">•</span>
+                          <span className="flex items-center gap-1 text-zinc-400 font-mono">
+                            <Phone className="w-3 h-3 text-zinc-500" /> {apt.client_phone || 'Sem WhatsApp'}
+                          </span>
                         </div>
 
                         {/* Serviços Adicionais (Barba, Sobrancelha, etc.) */}

@@ -92,6 +92,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
   const [activeSubscription, setActiveSubscription] = useState<CustomerSubscription | null>(null);
   const [isSubBooking, setIsSubBooking] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [confirmedBarber, setConfirmedBarber] = useState<UserProfile | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -442,8 +443,16 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
     try {
       let barberId = selectedProfessionalId;
       if (!barberId || barberId === 'any') {
-        barberId = professionals.length > 0 ? professionals[0].id : 'owner-user';
+        const freeBarbers = selectedSlot.availableBarberIds || [];
+        if (freeBarbers.length > 0) {
+          barberId = freeBarbers[0];
+        } else {
+          barberId = professionals.length > 0 ? professionals[0].id : 'owner-user';
+        }
       }
+
+      const assignedBarber = professionals.find(p => p.id === barberId) || professionals[0];
+      setConfirmedBarber(assignedBarber || null);
 
       const startTime = new Date(selectedSlot.isoString);
       const endTime = new Date(startTime.getTime() + totalServicesDuration * 60 * 1000);
@@ -536,7 +545,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
 
   // --- TELA DE SUCESSO ---
   if (isSuccess) {
-    const barberName = selectedProfessional?.full_name || 'Profissional';
+    const barberName = confirmedBarber?.full_name || selectedProfessional?.full_name || 'Profissional';
     const cleanPhone = (tenant.phone || '').replace(/\D/g, '');
     const servicesText = selectedServicesList.map(s => s.name).join(' + ');
     
@@ -625,6 +634,16 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
             <div className="flex justify-between border-b border-zinc-800/80 pb-2.5">
               <span className="text-zinc-500">Profissional:</span>
               <span className="font-bold text-white">{barberName}</span>
+            </div>
+
+            <div className="flex justify-between border-b border-zinc-800/80 pb-2.5">
+              <span className="text-zinc-500">Cliente Agendado:</span>
+              <span className="font-bold text-white">{clientName}</span>
+            </div>
+
+            <div className="flex justify-between border-b border-zinc-800/80 pb-2.5">
+              <span className="text-zinc-500">WhatsApp / Contato:</span>
+              <span className="font-bold text-emerald-400 font-mono">{clientPhone}</span>
             </div>
 
             {barberDiscountAmount > 0 && (
