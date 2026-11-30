@@ -1,7 +1,38 @@
 -- ==============================================================================
 -- RESOLUÇÃO COMPLETA DOS ALERTAS DO SUPABASE SECURITY & PERFORMANCE ADVISOR
--- Fratres Barbearia
+-- Fratres Barbearia - 100% IDEMPOTENTE (Pode ser executado múltiplas vezes sem erros)
 -- ==============================================================================
+
+-- ------------------------------------------------------------------------------
+-- 0. FUNÇÕES AUXILIARES DE CONTEXTO RLS COM SEARCH_PATH SEGURO
+-- ------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.get_auth_org_id()
+RETURNS UUID
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT organization_id FROM public.users 
+  WHERE id = auth.uid() OR auth_user_id = auth.uid() 
+  LIMIT 1;
+$$;
+
+CREATE OR REPLACE FUNCTION public.get_auth_user_role()
+RETURNS TEXT
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT role FROM public.users 
+  WHERE id = auth.uid() OR auth_user_id = auth.uid() 
+  LIMIT 1;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_auth_org_id() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_auth_user_role() TO anon, authenticated;
+
 
 -- ------------------------------------------------------------------------------
 -- 1. CORREÇÃO DOS ALERTAS CRÍTICOS: Security Definer View
@@ -96,12 +127,16 @@ END $$;
 -- ------------------------------------------------------------------------------
 -- 4. CORREÇÃO: Multiple Permissive Policies & Auth RLS Initialization Plan
 -- Separa as políticas entre anon e authenticated para evitar políticas concorrentes
--- e encapsula chamadas auth em subqueries (select auth.uid()) para otimizar o plano
+-- e encapsula chamadas auth em subqueries (SELECT auth.uid()) para otimizar o plano
 -- ------------------------------------------------------------------------------
 
 -- Tabela ORGANIZATIONS
 DROP POLICY IF EXISTS "Public Read Organizations" ON public.organizations;
 DROP POLICY IF EXISTS "Tenant Manage Own Organization" ON public.organizations;
+DROP POLICY IF EXISTS "Enable read access for all users" ON public.organizations;
+DROP POLICY IF EXISTS "Users can view their organization" ON public.organizations;
+DROP POLICY IF EXISTS "Anon Read Organizations" ON public.organizations;
+DROP POLICY IF EXISTS "Auth Manage Own Organization" ON public.organizations;
 
 CREATE POLICY "Anon Read Organizations" ON public.organizations
   FOR SELECT TO anon USING (true);
@@ -114,6 +149,10 @@ CREATE POLICY "Auth Manage Own Organization" ON public.organizations
 -- Tabela SERVICES
 DROP POLICY IF EXISTS "Public Read Services" ON public.services;
 DROP POLICY IF EXISTS "Tenant Manage Own Services" ON public.services;
+DROP POLICY IF EXISTS "Enable read access for all users" ON public.services;
+DROP POLICY IF EXISTS "Services read access" ON public.services;
+DROP POLICY IF EXISTS "Anon Read Services" ON public.services;
+DROP POLICY IF EXISTS "Auth Manage Own Services" ON public.services;
 
 CREATE POLICY "Anon Read Services" ON public.services
   FOR SELECT TO anon USING (active = true);
@@ -126,6 +165,8 @@ CREATE POLICY "Auth Manage Own Services" ON public.services
 -- Tabela PRODUCTS
 DROP POLICY IF EXISTS "Public Read Products" ON public.products;
 DROP POLICY IF EXISTS "Tenant Manage Own Products" ON public.products;
+DROP POLICY IF EXISTS "Anon Read Products" ON public.products;
+DROP POLICY IF EXISTS "Auth Manage Own Products" ON public.products;
 
 CREATE POLICY "Anon Read Products" ON public.products
   FOR SELECT TO anon USING (active = true);
@@ -138,6 +179,8 @@ CREATE POLICY "Auth Manage Own Products" ON public.products
 -- Tabela SCHEDULES
 DROP POLICY IF EXISTS "Public Read Schedules" ON public.schedules;
 DROP POLICY IF EXISTS "Tenant Manage Own Schedules" ON public.schedules;
+DROP POLICY IF EXISTS "Anon Read Schedules" ON public.schedules;
+DROP POLICY IF EXISTS "Auth Manage Own Schedules" ON public.schedules;
 
 CREATE POLICY "Anon Read Schedules" ON public.schedules
   FOR SELECT TO anon USING (true);
@@ -151,11 +194,24 @@ CREATE POLICY "Auth Manage Own Schedules" ON public.schedules
 DROP POLICY IF EXISTS "Public Read Plans" ON public.membership_plans;
 DROP POLICY IF EXISTS "Public Read Active Plans" ON public.membership_plans;
 DROP POLICY IF EXISTS "Tenant Manage Own Plans" ON public.membership_plans;
+DROP POLICY IF EXISTS "Anon Read Active Plans" ON public.membership_plans;
+DROP POLICY IF EXISTS "Auth Manage Own Plans" ON public.membership_plans;
 
 CREATE POLICY "Anon Read Active Plans" ON public.membership_plans
   FOR SELECT TO anon USING (active = true);
 
 CREATE POLICY "Auth Manage Own Plans" ON public.membership_plans
+  FOR ALL TO authenticated
+  USING (organization_id = (SELECT public.get_auth_org_id()))
+  WITH CHECK (organization_id = (SELECT public.get_auth_org_id()));
+
+-- Tabela CUSTOMER_SUBSCRIPTIONS
+DROP POLICY IF EXISTS "Public Read Subscriptions" ON public.customer_subscriptions;
+DROP POLICY IF EXISTS "Public Read Subscriptions Verification" ON public.customer_subscriptions;
+DROP POLICY IF EXISTS "Tenant Manage Own Subscriptions" ON public.customer_subscriptions;
+DROP POLICY IF EXISTS "Auth Manage Subscriptions" ON public.customer_subscriptions;
+
+CREATE POLICY "Auth Manage Subscriptions" ON public.customer_subscriptions
   FOR ALL TO authenticated
   USING (organization_id = (SELECT public.get_auth_org_id()))
   WITH CHECK (organization_id = (SELECT public.get_auth_org_id()));
@@ -167,9 +223,19 @@ DROP POLICY IF EXISTS "Tenant Manage Own Team" ON public.users;
 DROP POLICY IF EXISTS "Auth Users View Org Team" ON public.users;
 DROP POLICY IF EXISTS "Auth Owners Manage Org Team" ON public.users;
 DROP POLICY IF EXISTS "Users Update Own Profile" ON public.users;
-
--- 1. Leitura por usuários autenticados da mesma organização (ÚNICA política permissiva para SELECT)
+DROP POLICY IF EXISTS "Anon Read Public Barbers" ON public.users;
 DROP POLICY IF EXISTS "Auth View Org Team" ON public.users;
+DROP POLICY IF EXISTS "Auth Manage Team Members" ON public.users;
+DROP POLICY IF EXISTS "Auth Insert Team Members" ON public.users;
+DROP POLICY IF EXISTS "Auth Update Team Members" ON public.users;
+DROP POLICY IF EXISTS "Auth Delete Team Members" ON public.users;
+
+-- 1. Leitura por anon apenas dos barbeiros ativos (definida acima)
+CREATE POLICY "Anon Read Public Barbers" ON public.users
+  FOR SELECT TO anon
+  USING (active = true);
+
+-- 2. Leitura por usuários autenticados da mesma organização (ÚNICA política permissiva para SELECT)
 CREATE POLICY "Auth View Org Team" ON public.users
   FOR SELECT TO authenticated
   USING (
@@ -178,12 +244,7 @@ CREATE POLICY "Auth View Org Team" ON public.users
     OR auth_user_id = (SELECT auth.uid())
   );
 
--- 2. Modificação por donos/administradores ou pelo próprio usuário (Apenas INSERT, UPDATE e DELETE para não duplicar com SELECT)
-DROP POLICY IF EXISTS "Auth Manage Team Members" ON public.users;
-DROP POLICY IF EXISTS "Auth Insert Team Members" ON public.users;
-DROP POLICY IF EXISTS "Auth Update Team Members" ON public.users;
-DROP POLICY IF EXISTS "Auth Delete Team Members" ON public.users;
-
+-- 3. Modificação por donos/administradores ou pelo próprio usuário (Apenas INSERT, UPDATE e DELETE para não duplicar com SELECT)
 CREATE POLICY "Auth Insert Team Members" ON public.users
   FOR INSERT TO authenticated
   WITH CHECK (
@@ -213,11 +274,26 @@ CREATE POLICY "Auth Delete Team Members" ON public.users
     OR auth_user_id = (SELECT auth.uid())
   );
 
--- Tabela APPOINTMENTS (Otimizar chamadas auth com SELECT)
+-- Tabela APPOINTMENTS
+-- Permitir que clientes anônimos possam criar agendamentos pelo site público
+GRANT INSERT ON public.appointments TO anon;
+
+DROP POLICY IF EXISTS "Public Read Appointments" ON public.appointments;
+DROP POLICY IF EXISTS "Public Create Appointment" ON public.appointments;
+DROP POLICY IF EXISTS "Tenant Manage Own Appointments" ON public.appointments;
+DROP POLICY IF EXISTS "Anon Insert Appointments" ON public.appointments;
 DROP POLICY IF EXISTS "Barber Read Own Org Appointments" ON public.appointments;
 DROP POLICY IF EXISTS "Barber Insert Own Org Appointments" ON public.appointments;
 DROP POLICY IF EXISTS "Barber Update Own Org Appointments" ON public.appointments;
 DROP POLICY IF EXISTS "Barber Delete Own Org Appointments" ON public.appointments;
+
+CREATE POLICY "Anon Insert Appointments" ON public.appointments
+  FOR INSERT TO anon
+  WITH CHECK (
+    status IN ('confirmed', 'pending')
+    AND organization_id IS NOT NULL
+    AND user_id IS NOT NULL
+  );
 
 CREATE POLICY "Barber Read Own Org Appointments" ON public.appointments
   FOR SELECT TO authenticated
