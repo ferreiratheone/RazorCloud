@@ -78,6 +78,16 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
   // Formulário & Memória do Cliente
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
+
+  // Formatação automática do WhatsApp/Celular padrão Brasil
+  const formatPhoneBR = (val: string) => {
+    const digits = val.replace(/\D/g, '').slice(0, 11);
+    if (!digits) return '';
+    if (digits.length <= 2) return `(${digits}`;
+    if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+    if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+  };
   const [hasRememberedClient, setHasRememberedClient] = useState(false);
   const [activeSubscription, setActiveSubscription] = useState<CustomerSubscription | null>(null);
   const [isSubBooking, setIsSubBooking] = useState(false);
@@ -126,7 +136,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
             setHasRememberedClient(true);
           }
           if (parsed?.phone) {
-            setClientPhone(parsed.phone);
+            setClientPhone(formatPhoneBR(parsed.phone));
           }
         }
       } catch (e) {}
@@ -407,6 +417,12 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
       } else if (!clientPhone.trim()) {
         setErrorMessage('Por favor, informe seu WhatsApp de contato.');
       }
+      return;
+    }
+
+    const cleanPhoneDigits = clientPhone.replace(/\D/g, '');
+    if (cleanPhoneDigits.length < 10) {
+      setErrorMessage('Por favor, informe seu WhatsApp completo com DDD (ex: (19) 98170-4277).');
       return;
     }
 
@@ -1318,7 +1334,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
             autoComplete="tel"
             required
             value={clientPhone}
-            onChange={(e) => setClientPhone(e.target.value)}
+            onChange={(e) => setClientPhone(formatPhoneBR(e.target.value))}
             placeholder="(19) 98170-4277"
             className="w-full min-h-[48px] bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-base text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500 transition-colors"
           />
