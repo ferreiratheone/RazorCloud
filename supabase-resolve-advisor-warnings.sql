@@ -331,6 +331,9 @@ CREATE INDEX IF NOT EXISTS idx_users_org_id ON public.users(organization_id);
 -- Permite que quando o cliente digite seu WhatsApp ou seja reconhecido no site,
 -- o sistema identifique se ele é assinante do clube, seu saldo e aplique o corte grátis.
 -- ------------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.verificar_assinatura_cliente(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.verificar_assinatura_cliente;
+
 CREATE OR REPLACE FUNCTION public.verificar_assinatura_cliente(
   p_org_id UUID,
   p_phone TEXT
@@ -386,6 +389,9 @@ GRANT EXECUTE ON FUNCTION public.verificar_assinatura_cliente(UUID, TEXT) TO ano
 -- ------------------------------------------------------------------------------
 -- 7. CLUBE DE ASSINANTES: Débito Automático de 1 Corte no Agendamento VIP
 -- ------------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.debitar_corte_assinante(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.debitar_corte_assinante;
+
 CREATE OR REPLACE FUNCTION public.debitar_corte_assinante(
   p_org_id UUID,
   p_phone TEXT
