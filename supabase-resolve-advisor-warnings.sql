@@ -168,7 +168,8 @@ DROP POLICY IF EXISTS "Auth Users View Org Team" ON public.users;
 DROP POLICY IF EXISTS "Auth Owners Manage Org Team" ON public.users;
 DROP POLICY IF EXISTS "Users Update Own Profile" ON public.users;
 
--- 1. Leitura por usuários autenticados da mesma organização
+-- 1. Leitura por usuários autenticados da mesma organização (ÚNICA política permissiva para SELECT)
+DROP POLICY IF EXISTS "Auth View Org Team" ON public.users;
 CREATE POLICY "Auth View Org Team" ON public.users
   FOR SELECT TO authenticated
   USING (
@@ -177,15 +178,36 @@ CREATE POLICY "Auth View Org Team" ON public.users
     OR auth_user_id = (SELECT auth.uid())
   );
 
--- 2. Modificação por donos/administradores ou pelo próprio usuário
-CREATE POLICY "Auth Manage Team Members" ON public.users
-  FOR ALL TO authenticated
+-- 2. Modificação por donos/administradores ou pelo próprio usuário (Apenas INSERT, UPDATE e DELETE para não duplicar com SELECT)
+DROP POLICY IF EXISTS "Auth Manage Team Members" ON public.users;
+DROP POLICY IF EXISTS "Auth Insert Team Members" ON public.users;
+DROP POLICY IF EXISTS "Auth Update Team Members" ON public.users;
+DROP POLICY IF EXISTS "Auth Delete Team Members" ON public.users;
+
+CREATE POLICY "Auth Insert Team Members" ON public.users
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    (organization_id = (SELECT public.get_auth_org_id()) AND (SELECT public.get_auth_user_role()) IN ('owner', 'admin'))
+    OR id = (SELECT auth.uid())
+    OR auth_user_id = (SELECT auth.uid())
+  );
+
+CREATE POLICY "Auth Update Team Members" ON public.users
+  FOR UPDATE TO authenticated
   USING (
     (organization_id = (SELECT public.get_auth_org_id()) AND (SELECT public.get_auth_user_role()) IN ('owner', 'admin'))
     OR id = (SELECT auth.uid())
     OR auth_user_id = (SELECT auth.uid())
   )
   WITH CHECK (
+    (organization_id = (SELECT public.get_auth_org_id()) AND (SELECT public.get_auth_user_role()) IN ('owner', 'admin'))
+    OR id = (SELECT auth.uid())
+    OR auth_user_id = (SELECT auth.uid())
+  );
+
+CREATE POLICY "Auth Delete Team Members" ON public.users
+  FOR DELETE TO authenticated
+  USING (
     (organization_id = (SELECT public.get_auth_org_id()) AND (SELECT public.get_auth_user_role()) IN ('owner', 'admin'))
     OR id = (SELECT auth.uid())
     OR auth_user_id = (SELECT auth.uid())
@@ -216,18 +238,120 @@ CREATE POLICY "Barber Delete Own Org Appointments" ON public.appointments
 
 
 -- ------------------------------------------------------------------------------
--- 5. CORREÇÃO: Duplicate Index em appointments
+-- 5. CORREÇÃO: Duplicate Index em appointments & Foreign Key Covering Indexes
 -- ------------------------------------------------------------------------------
--- Se existirem índices redundantes criados anteriormente, remove o índice simples duplicado
-DO $$
+-- Remove índice duplicado em appointments
+DROP INDEX IF EXISTS public.idx_appointments_user;
+
+-- Índices de cobertura recomendados pelo Advisor para chaves estrangeiras
+CREATE INDEX IF NOT EXISTS idx_appointments_service_id ON public.appointments(service_id);
+CREATE INDEX IF NOT EXISTS idx_customer_subscriptions_plan_id ON public.customer_subscriptions(plan_id);
+CREATE INDEX IF NOT EXISTS idx_schedules_user_id ON public.schedules(user_id);
+CREATE INDEX IF NOT EXISTS idx_users_org_id ON public.users(organization_id);
+
+
+-- ------------------------------------------------------------------------------
+-- 6. CLUBE DE ASSINANTES: Identificação Automática no Site Público
+-- Permite que quando o cliente digite seu WhatsApp ou seja reconhecido no site,
+-- o sistema identifique se ele é assinante do clube, seu saldo e aplique o corte grátis.
+-- ------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.verificar_assinatura_cliente(
+  p_org_id UUID,
+  p_phone TEXT
+)
+RETURNS TABLE (
+  has_active_subscription BOOLEAN,
+  subscription_id UUID,
+  plan_name TEXT,
+  client_name TEXT,
+  cuts_used INT,
+  cuts_total INT,
+  cuts_remaining INT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clean_phone TEXT;
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_indexes WHERE tablename = 'appointments' AND indexname = 'idx_appointments_org') 
-     AND EXISTS (SELECT 1 FROM pg_indexes WHERE tablename = 'appointments' AND indexname = 'idx_appointments_org_date') THEN
-    DROP INDEX IF EXISTS public.idx_appointments_org;
+  v_clean_phone := regexp_replace(p_phone, '\D', '', 'g');
+
+  IF length(v_clean_phone) < 8 THEN
+    RETURN;
   END IF;
 
-  IF EXISTS (SELECT 1 FROM pg_indexes WHERE tablename = 'appointments' AND indexname = 'idx_appointments_user') 
-     AND EXISTS (SELECT 1 FROM pg_indexes WHERE tablename = 'appointments' AND indexname = 'idx_appointments_barber') THEN
-    DROP INDEX IF EXISTS public.idx_appointments_user;
+  RETURN QUERY
+  SELECT 
+    true AS has_active_subscription,
+    cs.id AS subscription_id,
+    mp.name AS plan_name,
+    cs.client_name,
+    cs.cuts_used,
+    cs.cuts_total,
+    GREATEST(0, cs.cuts_total - cs.cuts_used) AS cuts_remaining
+  FROM public.customer_subscriptions cs
+  JOIN public.membership_plans mp ON mp.id = cs.plan_id
+  WHERE cs.organization_id = p_org_id
+    AND cs.status = 'active'
+    AND cs.cuts_used < cs.cuts_total
+    AND (
+      regexp_replace(cs.client_phone, '\D', '', 'g') = v_clean_phone
+      OR regexp_replace(cs.client_phone, '\D', '', 'g') LIKE '%' || RIGHT(v_clean_phone, 8)
+      OR v_clean_phone LIKE '%' || RIGHT(regexp_replace(cs.client_phone, '\D', '', 'g'), 8)
+    )
+  ORDER BY cs.created_at DESC
+  LIMIT 1;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.verificar_assinatura_cliente(UUID, TEXT) TO anon, authenticated;
+
+-- ------------------------------------------------------------------------------
+-- 7. CLUBE DE ASSINANTES: Débito Automático de 1 Corte no Agendamento VIP
+-- ------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.debitar_corte_assinante(
+  p_org_id UUID,
+  p_phone TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clean_phone TEXT;
+  v_sub_id UUID;
+BEGIN
+  v_clean_phone := regexp_replace(p_phone, '\D', '', 'g');
+
+  IF length(v_clean_phone) < 8 THEN
+    RETURN false;
   END IF;
-END $$;
+
+  SELECT cs.id INTO v_sub_id
+  FROM public.customer_subscriptions cs
+  WHERE cs.organization_id = p_org_id
+    AND cs.status = 'active'
+    AND cs.cuts_used < cs.cuts_total
+    AND (
+      regexp_replace(cs.client_phone, '\D', '', 'g') = v_clean_phone
+      OR regexp_replace(cs.client_phone, '\D', '', 'g') LIKE '%' || RIGHT(v_clean_phone, 8)
+      OR v_clean_phone LIKE '%' || RIGHT(regexp_replace(cs.client_phone, '\D', '', 'g'), 8)
+    )
+  ORDER BY cs.created_at DESC
+  LIMIT 1;
+
+  IF v_sub_id IS NOT NULL THEN
+    UPDATE public.customer_subscriptions
+    SET cuts_used = cuts_used + 1,
+        updated_at = NOW()
+    WHERE id = v_sub_id;
+    RETURN true;
+  END IF;
+
+  RETURN false;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.debitar_corte_assinante(UUID, TEXT) TO anon, authenticated;

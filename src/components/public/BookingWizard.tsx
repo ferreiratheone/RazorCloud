@@ -264,6 +264,9 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
         if (sub && sub.cuts_used < sub.cuts_total) {
           setActiveSubscription(sub);
           setIsSubBooking(true);
+          if (sub.client_name && sub.client_name !== 'Cliente VIP' && !clientName) {
+            setClientName(sub.client_name);
+          }
         } else {
           setActiveSubscription(null);
           setIsSubBooking(false);
@@ -489,7 +492,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
 
       // Debitar 1 corte do plano do assinante se aplicável
       if (activeSubscription && isSubBooking) {
-        await DataService.useSubscriptionCut(activeSubscription.id, tenant.id);
+        await DataService.useSubscriptionCut(activeSubscription.id, tenant.id, clientPhone);
       }
 
       // Disparar WhatsApp Automático se habilitado na barbearia
@@ -737,6 +740,48 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
           );
         })}
       </div>
+
+      {/* Banner / Reconhecimento do Clube de Assinantes */}
+      {activeSubscription ? (
+        <div className="bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-transparent border border-amber-500/40 rounded-2xl p-3.5 text-xs text-amber-200 flex items-center justify-between gap-3 shadow-md">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+              <Crown className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <span className="font-extrabold text-amber-300 block truncate">
+                {clientName ? `Olá, ${clientName}!` : 'Assinante VIP Identificado!'}
+              </span>
+              <span className="text-[11px] text-zinc-300 block truncate">
+                {activeSubscription.plan?.name || 'Clube VIP'} • {Math.max(0, activeSubscription.cuts_total - activeSubscription.cuts_used)} corte(s) restante(s)
+              </span>
+            </div>
+          </div>
+          <span className="text-[10px] font-bold px-2 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded-lg shrink-0">
+            Corte Incluso (R$ 0,00)
+          </span>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between p-2.5 bg-zinc-900/60 border border-zinc-800/80 rounded-xl text-xs">
+          <span className="text-zinc-400 flex items-center gap-1.5 text-[11px]">
+            <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>É do <strong>Clube de Assinantes</strong>?</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const input = prompt('Digite seu WhatsApp com DDD para ativar seu corte do Clube VIP:');
+              if (input) {
+                const formatted = formatPhoneBR(input);
+                setClientPhone(formatted);
+              }
+            }}
+            className="text-[11px] text-amber-400 hover:text-amber-300 font-bold px-2.5 py-1 bg-amber-500/10 border border-amber-500/20 rounded-lg transition-colors active:scale-95 shrink-0"
+          >
+            Identificar WhatsApp
+          </button>
+        </div>
+      )}
 
       {/* Dica de Multi-Seleção */}
       <div className="bg-zinc-900/50 border border-zinc-800/80 rounded-xl px-3.5 py-2.5 text-[11px] sm:text-xs text-zinc-400 flex items-center justify-between gap-2">

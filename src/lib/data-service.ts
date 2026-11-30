@@ -1836,13 +1836,13 @@ export const DataService = {
           if (!rpcErr && Array.isArray(rpcData) && rpcData.length > 0 && rpcData[0].has_active_subscription) {
             const first = rpcData[0];
             return {
-              id: 'verified-sub',
+              id: first.subscription_id || 'verified-sub',
               organization_id: orgId,
               plan_id: 'plan-vip',
-              client_name: 'Cliente VIP',
+              client_name: first.client_name || 'Cliente VIP',
               client_phone: cleanInputPhone,
-              cuts_used: 0,
-              cuts_total: Number(first.cuts_remaining) || 2,
+              cuts_used: Number(first.cuts_used) || 0,
+              cuts_total: Number(first.cuts_total) || 2,
               renewal_date: new Date().toISOString(),
               status: 'active',
               created_at: new Date().toISOString(),
@@ -1852,7 +1852,7 @@ export const DataService = {
                 name: first.plan_name || 'Plano VIP',
                 description: 'Plano com cortes inclusos',
                 price: 0,
-                cuts_per_month: Number(first.cuts_remaining) || 2,
+                cuts_per_month: Number(first.cuts_total) || 2,
                 active: true,
                 created_at: new Date().toISOString()
               }
@@ -1871,7 +1871,8 @@ export const DataService = {
       const cleanSubPhone = (s.client_phone || '').replace(/\D/g, '');
       return (
         s.status === 'active' &&
-        (cleanSubPhone.includes(cleanInputPhone) || cleanInputPhone.includes(cleanSubPhone))
+        (cleanSubPhone.includes(cleanInputPhone) || cleanInputPhone.includes(cleanSubPhone) ||
+         (cleanSubPhone.length >= 8 && cleanInputPhone.endsWith(cleanSubPhone.slice(-8))))
       );
     });
 
@@ -1883,7 +1884,25 @@ export const DataService = {
     return null;
   },
 
-  async useSubscriptionCut(subscriptionId: string, orgId: string): Promise<void> {
+  async useSubscriptionCut(subscriptionId: string, orgId: string, clientPhone?: string): Promise<void> {
+    if (isSupabaseConfigured() && clientPhone) {
+      try {
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgId);
+        if (isUuid) {
+          const { data: debited, error: debErr } = await (supabase as any)
+            .rpc('debitar_corte_assinante', {
+              p_org_id: orgId,
+              p_phone: clientPhone
+            });
+          if (!debErr && debited) {
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('Fallback ao debitar corte via RPC:', e);
+      }
+    }
+
     const list = await this.getSubscriptions(orgId);
     const sub = list.find(s => s.id === subscriptionId);
     if (sub) {
