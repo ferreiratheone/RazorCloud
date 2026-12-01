@@ -17,10 +17,12 @@ import {
   AlertCircle,
   RefreshCw,
   Minus,
-  Scissors
+  Scissors,
+  Image as ImageIcon,
+  Upload
 } from 'lucide-react';
 import { DataService } from '@/src/lib/data-service';
-import type { Organization, MembershipPlan, CustomerSubscription, UserProfile } from '@/src/types/database';
+import type { Organization, MembershipPlan, CustomerSubscription, SubscriptionLead, UserProfile } from '@/src/types/database';
 
 interface PlansTabProps {
   organization: Organization;
@@ -32,6 +34,8 @@ export function PlansTab({ organization, onUpdateOrg, currentUser }: PlansTabPro
   const isOwner = !currentUser || currentUser.role === 'owner' || currentUser.role === 'admin';
   const [plans, setPlans] = useState<MembershipPlan[]>([]);
   const [subscriptions, setSubscriptions] = useState<CustomerSubscription[]>([]);
+  const [leads, setLeads] = useState<SubscriptionLead[]>([]);
+  const [pendingLeadId, setPendingLeadId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Estados de Modais
@@ -67,15 +71,96 @@ export function PlansTab({ organization, onUpdateOrg, currentUser }: PlansTabPro
   const [isSaving, setIsSaving] = useState(false);
   const [isTogglingPlans, setIsTogglingPlans] = useState(false);
 
+  // Banner do Anúncio do Clube VIP
+  const [clubBannerUrl, setClubBannerUrl] = useState(organization.club_banner_url || '');
+  const [isSavingBanner, setIsSavingBanner] = useState(false);
+  const [bannerSavedMsg, setBannerSavedMsg] = useState(false);
+
+  useEffect(() => {
+    setClubBannerUrl(organization.club_banner_url || '');
+  }, [organization.club_banner_url]);
+
+  function compressBannerImage(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const MAX_WIDTH = 1000;
+          let width = img.width;
+          let height = img.height;
+          if (width > MAX_WIDTH) {
+            height = Math.round((height * MAX_WIDTH) / width);
+            width = MAX_WIDTH;
+          }
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', 0.85));
+          } else {
+            resolve(e.target?.result as string);
+          }
+        };
+        img.onerror = () => reject(new Error('Erro ao carregar imagem.'));
+        img.src = e.target?.result as string;
+      };
+      reader.onerror = () => reject(new Error('Erro ao ler arquivo.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function handleBannerFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressBannerImage(file);
+      setClubBannerUrl(compressed);
+      setIsSavingBanner(true);
+      const updated = await DataService.updateOrganization({
+        id: organization.id,
+        club_banner_url: compressed,
+      });
+      onUpdateOrg(updated);
+      setBannerSavedMsg(true);
+      setTimeout(() => setBannerSavedMsg(false), 3000);
+    } catch (err) {
+      console.error('Erro ao subir imagem do anúncio:', err);
+    } finally {
+      setIsSavingBanner(false);
+    }
+  }
+
+  async function handleSaveBannerUrl(urlToSave: string) {
+    setIsSavingBanner(true);
+    try {
+      const updated = await DataService.updateOrganization({
+        id: organization.id,
+        club_banner_url: urlToSave.trim(),
+      });
+      onUpdateOrg(updated);
+      setBannerSavedMsg(true);
+      setTimeout(() => setBannerSavedMsg(false), 3000);
+    } catch (err) {
+      console.error('Erro ao salvar banner:', err);
+    } finally {
+      setIsSavingBanner(false);
+    }
+  }
+
   async function loadData() {
     setLoading(true);
     try {
-      const [plansList, subsList] = await Promise.all([
+      const [plansList, subsList, leadsList] = await Promise.all([
         DataService.getPlans(organization.id),
         DataService.getSubscriptions(organization.id),
+        DataService.getSubscriptionLeads(organization.id),
       ]);
       setPlans(plansList);
       setSubscriptions(subsList);
+      setLeads(leadsList);
       if (plansList.length > 0 && !subPlanId) {
         setSubPlanId(plansList[0].id);
       }
@@ -84,6 +169,26 @@ export function PlansTab({ organization, onUpdateOrg, currentUser }: PlansTabPro
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleApproveLead(lead: SubscriptionLead) {
+    setPendingLeadId(lead.id);
+    setSubClientName(lead.client_name);
+    setSubClientPhone(formatPhoneBR(lead.client_phone));
+    if (lead.plan_id && plans.some(p => p.id === lead.plan_id)) {
+      setSubPlanId(lead.plan_id);
+    } else if (plans.length > 0) {
+      setSubPlanId(plans[0].id);
+    }
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    setSubRenewalDate(d.toISOString().split('T')[0]);
+    setIsSubModalOpen(true);
+  }
+
+  async function handleDismissLead(leadId: string) {
+    await DataService.removeSubscriptionLead(organization.id, leadId);
+    setLeads(prev => prev.filter(l => l.id !== leadId));
   }
 
   useEffect(() => {
@@ -184,6 +289,7 @@ export function PlansTab({ organization, onUpdateOrg, currentUser }: PlansTabPro
       handleOpenCreatePlan();
       return;
     }
+    setPendingLeadId(null);
     setSubClientName('');
     setSubClientPhone('');
     setSubPlanId(plans[0].id);
@@ -212,6 +318,11 @@ export function PlansTab({ organization, onUpdateOrg, currentUser }: PlansTabPro
         renewal_date: subRenewalDate,
         status: 'active',
       });
+
+      if (pendingLeadId) {
+        await DataService.removeSubscriptionLead(organization.id, pendingLeadId, 'approved');
+        setPendingLeadId(null);
+      }
 
       setIsSubModalOpen(false);
       await loadData();
@@ -402,6 +513,197 @@ export function PlansTab({ organization, onUpdateOrg, currentUser }: PlansTabPro
         </div>
       )}
       </div>
+
+      {/* Seção 1.5: Solicitações de Assinatura Recebidas do Site */}
+      {leads.length > 0 && (
+        <div className="bg-gradient-to-r from-amber-500/15 via-zinc-900 to-amber-950/20 border border-amber-500/40 rounded-2xl p-6 space-y-4 shadow-lg animate-in fade-in">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-amber-300 flex items-center gap-2">
+                <Crown className="w-4 h-4 text-amber-400" />
+                Novas Solicitações de Assinatura ({leads.length})
+              </h3>
+              <p className="text-xs text-zinc-300">
+                Clientes que viram o anúncio no site e pediram para entrar no Clube VIP. Clique em "Cadastrar no Clube" para ativar o plano do cliente com 1 clique!
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={loadData}
+                className="p-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-300 hover:text-white transition-colors"
+                title="Atualizar solicitações"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-lg shrink-0 w-fit">
+                Aguardando Ativação
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+            {leads.map((lead) => {
+              const cleanPhone = lead.client_phone.replace(/\D/g, '');
+              const waUrl = cleanPhone 
+                ? `https://wa.me/55${cleanPhone}?text=Ol%C3%A1%20${encodeURIComponent(lead.client_name)}!%20Recebi%20sua%20solicita%C3%A7%C3%A3o%20de%20assinatura%20do%20Clube%20VIP%20da%20${encodeURIComponent(organization.name)}!` 
+                : null;
+
+              return (
+                <div key={lead.id} className="p-4 rounded-xl bg-zinc-950/90 border border-amber-500/30 hover:border-amber-500/60 transition-all flex flex-col justify-between gap-3 shadow-md">
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-bold text-sm text-white block truncate">{lead.client_name}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleDismissLead(lead.id)}
+                        className="text-zinc-500 hover:text-zinc-300 p-1 rounded-md transition-colors"
+                        title="Dispensar solicitação"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <span className="text-xs text-zinc-400 block mt-0.5">{lead.client_phone}</span>
+                    {lead.plan_name && (
+                      <span className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md font-semibold inline-block mt-2">
+                        Plano: {lead.plan_name}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-2 border-t border-zinc-800/80">
+                    {waUrl && (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-emerald-400 hover:text-emerald-300 transition-colors"
+                        title="Conversar no WhatsApp"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleApproveLead(lead)}
+                      className="flex-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black py-2 px-3 rounded-lg transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Cadastrar no Clube
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Seção 1.8: Imagem do Anúncio do Clube VIP (Visível no Site para quem não é assinante) */}
+      {isOwner && (
+        <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-2xl p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-amber-400" />
+                Anúncio do Clube no Site Público
+              </h3>
+              <p className="text-xs text-zinc-400">
+                Quando um cliente que ainda não é assinante acessa o site, este anúncio aparece para convidá-lo a enviar uma solicitação para você.
+              </p>
+            </div>
+
+            {bannerSavedMsg && (
+              <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-xl flex items-center gap-1.5 shrink-0 w-fit">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Banner salvo no site!
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
+            {/* Pré-visualização */}
+            <div className="rounded-2xl overflow-hidden border border-zinc-800 bg-zinc-950 relative min-h-[150px] flex items-center justify-center">
+              {clubBannerUrl ? (
+                <div className="w-full relative group">
+                  <img
+                    src={clubBannerUrl}
+                    alt="Prévia do Anúncio do Clube VIP"
+                    className="w-full h-44 object-cover"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-3 flex items-center justify-between">
+                    <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                      <Crown className="w-3.5 h-3.5" /> Clube VIP {organization.name}
+                    </span>
+                    <span className="text-[10px] font-black bg-amber-500 text-zinc-950 px-2.5 py-1 rounded-lg">
+                      Quero Assinar →
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-5 text-center space-y-2 w-full bg-gradient-to-br from-amber-500/10 via-zinc-950 to-zinc-900">
+                  <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto">
+                    <Crown className="w-5 h-5" />
+                  </div>
+                  <p className="text-xs font-bold text-amber-300">Anúncio Padrão Dourado Ativo</p>
+                  <p className="text-[11px] text-zinc-400 max-w-xs mx-auto">
+                    O site já mostra um banner VIP automático, ou você pode subir sua própria arte promocional ao lado.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Controles de Upload / URL */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="cursor-pointer bg-amber-500 hover:bg-amber-400 text-zinc-950 px-4 py-2.5 rounded-xl text-xs font-black flex items-center gap-2 transition-colors shadow-sm active:scale-95">
+                  {isSavingBanner ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                  {clubBannerUrl ? 'Trocar Imagem do Anúncio' : 'Enviar Imagem do Anúncio'}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleBannerFileUpload}
+                    className="hidden"
+                  />
+                </label>
+
+                {clubBannerUrl && (
+                  <button
+                    type="button"
+                    disabled={isSavingBanner}
+                    onClick={() => {
+                      setClubBannerUrl('');
+                      handleSaveBannerUrl('');
+                    }}
+                    className="px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Usar Padrão
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <label className="text-[11px] text-zinc-400 block mb-1">Ou cole o link (URL) da imagem:</label>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={clubBannerUrl.startsWith('data:') ? '' : clubBannerUrl}
+                    onChange={(e) => setClubBannerUrl(e.target.value)}
+                    placeholder="https://exemplo.com/banner-clube-vip.jpg"
+                    className="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500"
+                  />
+                  <button
+                    type="button"
+                    disabled={isSavingBanner}
+                    onClick={() => handleSaveBannerUrl(clubBannerUrl)}
+                    className="px-3.5 py-2 rounded-xl bg-white text-zinc-950 hover:bg-zinc-200 text-xs font-bold transition-colors shrink-0 disabled:opacity-50"
+                  >
+                    Salvar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Seção 2: Gestão de Assinantes Ativos */}
       <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-2xl p-6 space-y-4">

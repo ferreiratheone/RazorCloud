@@ -23,10 +23,11 @@ import {
   Users,
   Flame,
   Tag,
-  X
+  X,
+  MessageCircle
 } from 'lucide-react';
 import { DataService, getLocalDateString } from '@/src/lib/data-service';
-import type { Organization, Service, UserProfile, TimeSlot, CustomerSubscription, Product, AppointmentAdditionalService } from '@/src/types/database';
+import type { Organization, Service, UserProfile, TimeSlot, CustomerSubscription, MembershipPlan, Product, AppointmentAdditionalService } from '@/src/types/database';
 import { APP_SERVICE_CATEGORIES, getNormalizedCategory, getCategoryBadge } from '@/src/lib/categories';
 
 interface BookingWizardProps {
@@ -56,6 +57,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
   const [services, setServices] = useState<Service[]>([]);
   const [professionals, setProfessionals] = useState<UserProfile[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [plans, setPlans] = useState<MembershipPlan[]>([]);
 
   // Fluxo em Etapas (1: Serviços [Multi-Seleção], 2: Profissional [se múltiplos], 3: Horário, 4: Confirmar)
   const [step, setStep] = useState(1);
@@ -93,6 +95,16 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
   const [isSubBooking, setIsSubBooking] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [confirmedBarber, setConfirmedBarber] = useState<UserProfile | null>(null);
+
+  // Modal do Anúncio e Solicitação do Clube VIP
+  const [isClubModalOpen, setIsClubModalOpen] = useState(false);
+  const [clubModalMode, setClubModalMode] = useState<'join' | 'identify'>('join');
+  const [selectedLeadPlanId, setSelectedLeadPlanId] = useState<string>('');
+  const [leadSubmitting, setLeadSubmitting] = useState(false);
+  const [leadSuccess, setLeadSuccess] = useState(false);
+  const [leadError, setLeadError] = useState<string | null>(null);
+  const [identifyNotFound, setIdentifyNotFound] = useState(false);
+  const [checkingIdentify, setCheckingIdentify] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -217,14 +229,18 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
         const org = await DataService.getOrganizationBySlug(slug);
         if (org) {
           setTenant(org);
-          const [srvList, teamList, prodList] = await Promise.all([
+          const [srvList, teamList, prodList, planList] = await Promise.all([
             DataService.getServices(org.id),
             DataService.getTeam(org.id),
             DataService.getProducts(org.id),
+            DataService.getPlans(org.id),
           ]);
+          const activePlans = planList.filter(p => p.active !== false);
           setServices(srvList.filter(s => s.active));
           setProfessionals(teamList.filter(p => p.active !== false));
           setProducts(prodList.filter(p => p.active !== false));
+          setPlans(activePlans);
+          if (activePlans.length > 0) setSelectedLeadPlanId(activePlans[0].id);
         } else {
           // Fallback seguro
           const fallbackOrg: Organization = {
@@ -237,14 +253,18 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
             products_enabled: true,
           };
           setTenant(fallbackOrg);
-          const [srvList, teamList, prodList] = await Promise.all([
+          const [srvList, teamList, prodList, planList] = await Promise.all([
             DataService.getServices(fallbackOrg.id),
             DataService.getTeam(fallbackOrg.id),
             DataService.getProducts(fallbackOrg.id),
+            DataService.getPlans(fallbackOrg.id),
           ]);
+          const activePlans = planList.filter(p => p.active !== false);
           setServices(srvList.filter(s => s.active));
           setProfessionals(teamList.filter(p => p.active !== false));
           setProducts(prodList.filter(p => p.active !== false));
+          setPlans(activePlans);
+          if (activePlans.length > 0) setSelectedLeadPlanId(activePlans[0].id);
         }
       } catch (e) {
         console.error('Erro ao carregar dados da barbearia:', e);
@@ -280,6 +300,88 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
     const timer = setTimeout(checkSubscription, 300);
     return () => clearTimeout(timer);
   }, [clientPhone, tenant]);
+
+  const openClubModal = (mode: 'join' | 'identify' = 'join') => {
+    setClubModalMode(mode);
+    setLeadError(null);
+    setLeadSuccess(false);
+    setIdentifyNotFound(false);
+    if (plans.length > 0 && !selectedLeadPlanId) {
+      setSelectedLeadPlanId(plans[0].id);
+    }
+    setIsClubModalOpen(true);
+  };
+
+  const handleVerifySubscriberPhone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tenant) return;
+    const digits = clientPhone.replace(/\D/g, '');
+    if (digits.length < 10) {
+      setIdentifyNotFound(false);
+      return;
+    }
+    setCheckingIdentify(true);
+    setIdentifyNotFound(false);
+    try {
+      const sub = await DataService.checkClientSubscription(tenant.id, clientPhone);
+      if (sub && sub.cuts_used < sub.cuts_total) {
+        setActiveSubscription(sub);
+        setIsSubBooking(true);
+        if (sub.client_name && sub.client_name !== 'Cliente VIP' && !clientName) {
+          setClientName(sub.client_name);
+        }
+        setIsClubModalOpen(false);
+      } else {
+        setIdentifyNotFound(true);
+      }
+    } finally {
+      setCheckingIdentify(false);
+    }
+  };
+
+  const handleSubmitClubLead = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tenant) return;
+    setLeadError(null);
+
+    if (clientName.trim().length < 2) {
+      setLeadError('Informe seu nome completo para enviar a solicitação.');
+      return;
+    }
+
+    const digits = clientPhone.replace(/\D/g, '');
+    if (digits.length < 10) {
+      setLeadError('Digite um WhatsApp válido com DDD (ex: 19 99999-9999).');
+      return;
+    }
+
+    setLeadSubmitting(true);
+    try {
+      const chosenPlan = plans.find(p => p.id === selectedLeadPlanId) || plans[0];
+      await DataService.saveSubscriptionLead({
+        organization_id: tenant.id,
+        client_name: clientName.trim(),
+        client_phone: clientPhone.trim(),
+        plan_id: chosenPlan?.id,
+        plan_name: chosenPlan ? `${chosenPlan.name} (R$ ${Number(chosenPlan.price).toFixed(2)}/mês)` : 'Interesse no Clube VIP',
+      });
+
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('fratres_client_info', JSON.stringify({
+            name: clientName.trim(),
+            phone: clientPhone.trim(),
+          }));
+        } catch (err) {}
+      }
+
+      setLeadSuccess(true);
+    } catch (err) {
+      setLeadError('Não foi possível enviar sua solicitação agora. Tente novamente.');
+    } finally {
+      setLeadSubmitting(false);
+    }
+  };
 
   // Lista dos serviços selecionados
   const selectedServicesList = useMemo(() => {
@@ -546,6 +648,361 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
     );
   }
 
+  // --- ANÚNCIO PROMOCIONAL DO CLUBE VIP (QUANDO CLIENTE NÃO É ASSINANTE) ---
+  const lowestPlanPrice = plans.length > 0 ? Math.min(...plans.map(p => Number(p.price) || 0)) : null;
+
+  const renderClubPromoBanner = (compact = false) => {
+    if (!tenant || tenant.plans_enabled === false || activeSubscription) return null;
+
+    return (
+      <div className="space-y-2">
+        {tenant.club_banner_url ? (
+          <div
+            onClick={() => openClubModal('join')}
+            className="cursor-pointer group relative rounded-2xl overflow-hidden border border-amber-500/40 bg-zinc-950 shadow-lg hover:border-amber-400 transition-all active:scale-[0.99]"
+          >
+            <img
+              src={tenant.club_banner_url}
+              alt={`Anúncio Clube VIP - ${tenant.name}`}
+              className={`w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] ${compact ? 'max-h-36' : 'max-h-48'}`}
+            />
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-3.5 flex items-center justify-between gap-3">
+              <div className="min-w-0 text-left">
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1">
+                  <Crown className="w-3 h-3 shrink-0" /> Clube de Assinantes VIP
+                </span>
+                <p className="text-xs sm:text-sm font-extrabold text-white truncate">
+                  {lowestPlanPrice !== null
+                    ? `Planos a partir de R$ ${lowestPlanPrice.toFixed(2)}/mês`
+                    : 'Corte o mês inteiro pagando menos'}
+                </p>
+              </div>
+              <span className="text-[11px] font-black bg-amber-500 group-hover:bg-amber-400 text-zinc-950 px-3 py-1.5 rounded-xl shrink-0 shadow-md transition-colors">
+                Quero Entrar →
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div
+            onClick={() => openClubModal('join')}
+            className="cursor-pointer group relative overflow-hidden rounded-2xl border border-amber-500/40 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-zinc-900/90 p-3.5 sm:p-4 shadow-lg hover:border-amber-400/70 transition-all active:scale-[0.99]"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0 text-left">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0 shadow-inner">
+                  <Crown className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-300 block">
+                    🔥 Clube de Assinantes VIP
+                  </span>
+                  <h4 className="text-xs sm:text-sm font-extrabold text-white truncate">
+                    Corte o mês inteiro pagando menos!
+                  </h4>
+                  <p className="text-[11px] text-zinc-300 truncate">
+                    {lowestPlanPrice !== null
+                      ? `Planos a partir de R$ ${lowestPlanPrice.toFixed(2)}/mês • Toque para assinar`
+                      : 'Envie sua solicitação e aproveite benefícios exclusivos'}
+                  </p>
+                </div>
+              </div>
+              <span className="text-[11px] font-black bg-amber-500 group-hover:bg-amber-400 text-zinc-950 px-3 py-2 rounded-xl shrink-0 shadow-md transition-colors">
+                Assinar →
+              </span>
+            </div>
+          </div>
+        )}
+
+        {!compact && (
+          <div className="flex items-center justify-between px-3 py-2 bg-zinc-900/60 border border-zinc-800/80 rounded-xl text-xs">
+            <span className="text-zinc-400 flex items-center gap-1.5 text-[11px]">
+              <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>Já faz parte do <strong>Clube VIP</strong>?</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => openClubModal('identify')}
+              className="text-[11px] text-amber-400 hover:text-amber-300 font-bold px-2.5 py-1 bg-amber-500/10 border border-amber-500/20 rounded-lg transition-colors active:scale-95 shrink-0"
+            >
+              Identificar WhatsApp
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  // --- MODAL DO ANÚNCIO E SOLICITAÇÃO DO CLUBE VIP ---
+  const renderClubModal = () => {
+    if (!isClubModalOpen || !tenant) return null;
+
+    const cleanShopPhone = (tenant.phone || '').replace(/\D/g, '');
+    const selectedPlanObj = plans.find(p => p.id === selectedLeadPlanId) || plans[0];
+    const leadWhatsAppText = `👑 *Solicitação de Assinatura - Clube VIP*\n\nOlá! Vi o anúncio do Clube de Assinantes no site da *${tenant.name}* e gostaria de fechar o plano!\n\n👤 *Nome:* ${clientName}\n📱 *WhatsApp:* ${clientPhone}${selectedPlanObj ? `\n⭐ *Plano escolhido:* ${selectedPlanObj.name} (R$ ${Number(selectedPlanObj.price).toFixed(2)}/mês)` : ''}`;
+    const leadWhatsAppUrl = cleanShopPhone
+      ? `https://wa.me/55${cleanShopPhone}?text=${encodeURIComponent(leadWhatsAppText)}`
+      : null;
+
+    return (
+      <div
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setIsClubModalOpen(false);
+        }}
+        className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto overflow-x-hidden animate-in fade-in duration-200"
+      >
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="bg-zinc-900 border-t sm:border border-amber-500/30 rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto"
+        >
+          <div className="w-12 h-1.5 bg-zinc-700 rounded-full mx-auto mb-1 sm:hidden shrink-0" />
+
+          {/* Header do Modal */}
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-800/80">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+                <Crown className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-extrabold text-white truncate">
+                  {clubModalMode === 'identify' ? 'Identificar Assinante VIP' : `Clube VIP • ${tenant.name}`}
+                </h3>
+                <p className="text-[11px] text-zinc-400 truncate">
+                  {clubModalMode === 'identify'
+                    ? 'Digite o WhatsApp cadastrado pelo seu barbeiro'
+                    : 'Envie sua solicitação para o dono ativar seu plano'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsClubModalOpen(false)}
+              className="w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {clubModalMode === 'identify' ? (
+            <form onSubmit={handleVerifySubscriberPhone} className="space-y-4">
+              <div>
+                <label className="text-xs text-zinc-400 font-semibold block mb-1.5">
+                  Seu WhatsApp com DDD *
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  required
+                  value={clientPhone}
+                  onChange={(e) => {
+                    setClientPhone(formatPhoneBR(e.target.value));
+                    setIdentifyNotFound(false);
+                  }}
+                  placeholder="(19) 99999-9999"
+                  className="w-full min-h-[48px] bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-base text-white placeholder:text-zinc-600 focus:outline-none focus:border-amber-500 transition-colors"
+                />
+              </div>
+
+              {identifyNotFound && (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 space-y-2">
+                  <p className="font-semibold">
+                    Não encontramos nenhuma assinatura ativa com este WhatsApp.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIdentifyNotFound(false);
+                      setClubModalMode('join');
+                    }}
+                    className="text-amber-300 font-extrabold underline underline-offset-2 hover:text-amber-200"
+                  >
+                    Quero solicitar entrada no Clube VIP →
+                  </button>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setClubModalMode('join')}
+                  className="w-full sm:flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold min-h-[46px] rounded-xl transition-colors"
+                >
+                  Quero ser Assinante
+                </button>
+                <button
+                  type="submit"
+                  disabled={checkingIdentify || clientPhone.replace(/\D/g, '').length < 10}
+                  className="w-full sm:flex-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 text-sm font-black min-h-[46px] rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {checkingIdentify ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Verificar Assinatura'}
+                </button>
+              </div>
+            </form>
+          ) : leadSuccess ? (
+            <div className="py-4 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-7 h-7" />
+              </div>
+              <div className="space-y-1.5">
+                <h4 className="text-lg font-extrabold text-white">Solicitação Enviada ao Dono!</h4>
+                <p className="text-xs text-zinc-300 leading-relaxed max-w-sm mx-auto">
+                  Recebemos seu pedido para entrar no <strong>Clube VIP</strong>. Assim que o dono aprovar e cadastrar você no sistema, seus cortes inclusos aparecerão automaticamente ao digitar seu WhatsApp aqui no site!
+                </p>
+              </div>
+
+              <div className="space-y-2.5 pt-2">
+                {leadWhatsAppUrl && (
+                  <a
+                    href={leadWhatsAppUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full min-h-[48px] bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-black text-sm py-3 px-4 rounded-xl flex items-center justify-center gap-2 shadow-lg transition-all active:scale-95"
+                  >
+                    <MessageCircle className="w-4 h-4" /> Falar com o Dono no WhatsApp Agora
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsClubModalOpen(false)}
+                  className="w-full min-h-[44px] bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold rounded-xl transition-colors"
+                >
+                  Voltar ao Agendamento
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmitClubLead} className="space-y-4">
+              {/* Imagem do Anúncio em Destaque */}
+              {tenant.club_banner_url ? (
+                <div className="rounded-2xl overflow-hidden border border-amber-500/30 bg-zinc-950 shadow-lg">
+                  <img
+                    src={tenant.club_banner_url}
+                    alt={`Anúncio Clube VIP - ${tenant.name}`}
+                    className="w-full max-h-56 object-cover"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-2xl p-4 bg-gradient-to-br from-amber-500/20 via-amber-500/10 to-zinc-950 border border-amber-500/30 space-y-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 bg-amber-500/20 text-amber-300 rounded-md inline-block">
+                    Vantagem Exclusiva
+                  </span>
+                  <h4 className="text-sm font-extrabold text-white">
+                    Corte o mês inteiro com economia e prioridade!
+                  </h4>
+                  <p className="text-xs text-zinc-300">
+                    Escolha seu plano abaixo e envie seus dados. O dono da barbearia ativa seu acesso VIP direto no site.
+                  </p>
+                </div>
+              )}
+
+              {/* Planos Disponíveis para Escolha */}
+              {plans.length > 0 && (
+                <div className="space-y-2">
+                  <label className="text-xs text-zinc-400 font-semibold block">
+                    Escolha o plano que deseja fechar:
+                  </label>
+                  <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
+                    {plans.map((p) => {
+                      const isChosen = selectedLeadPlanId === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setSelectedLeadPlanId(p.id)}
+                          className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-3 ${
+                            isChosen
+                              ? 'bg-amber-500/15 border-amber-500 text-white shadow-sm'
+                              : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-sm truncate">{p.name}</span>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 shrink-0">
+                                {p.cuts_per_month === 999 ? 'Ilimitado' : `${p.cuts_per_month} cortes/mês`}
+                              </span>
+                            </div>
+                            {p.description && (
+                              <p className="text-[11px] text-zinc-400 truncate mt-0.5">{p.description}</p>
+                            )}
+                          </div>
+                          <div className="text-right shrink-0">
+                            <span className="text-sm font-black text-emerald-400 block">
+                              R$ {Number(p.price).toFixed(2)}
+                            </span>
+                            <span className="text-[10px] text-zinc-500">/mês</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Dados do Interessado */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-zinc-400 font-semibold block mb-1">Seu Nome *</label>
+                  <input
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    placeholder="Ex: João Pedro"
+                    className="w-full min-h-[46px] bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-zinc-400 font-semibold block mb-1">Seu WhatsApp *</label>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    required
+                    value={clientPhone}
+                    onChange={(e) => setClientPhone(formatPhoneBR(e.target.value))}
+                    placeholder="(19) 99999-9999"
+                    className="w-full min-h-[46px] bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              {leadError && (
+                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-400 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{leadError}</span>
+                </div>
+              )}
+
+              <div className="space-y-2 pt-1">
+                <button
+                  type="submit"
+                  disabled={leadSubmitting}
+                  className="w-full min-h-[48px] bg-amber-500 hover:bg-amber-400 text-zinc-950 font-black text-sm rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 active:scale-95 disabled:opacity-50"
+                >
+                  {leadSubmitting ? (
+                    <><Loader2 className="w-4 h-4 animate-spin" /> Enviando Solicitação...</>
+                  ) : (
+                    <>Enviar Solicitação para o Dono <ArrowRight className="w-4 h-4" /></>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setClubModalMode('identify')}
+                  className="w-full text-center text-xs text-zinc-400 hover:text-amber-300 font-semibold py-1.5 transition-colors"
+                >
+                  Já sou assinante do Clube? Verificar meu WhatsApp
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   // --- TELA DE SUCESSO ---
   if (isSuccess) {
     const barberName = confirmedBarber?.full_name || selectedProfessional?.full_name || 'Profissional';
@@ -690,6 +1147,8 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
             >
               Fazer Outro Agendamento
             </button>
+
+            {renderClubPromoBanner(true)}
           </div>
         </div>
 
@@ -701,6 +1160,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
             Acesso da Equipe
           </a>
         </footer>
+        {renderClubModal()}
       </div>
     );
   }
@@ -762,25 +1222,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
           </span>
         </div>
       ) : (
-        <div className="flex items-center justify-between p-2.5 bg-zinc-900/60 border border-zinc-800/80 rounded-xl text-xs">
-          <span className="text-zinc-400 flex items-center gap-1.5 text-[11px]">
-            <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>É do <strong>Clube de Assinantes</strong>?</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              const input = prompt('Digite seu WhatsApp com DDD para ativar seu corte do Clube VIP:');
-              if (input) {
-                const formatted = formatPhoneBR(input);
-                setClientPhone(formatted);
-              }
-            }}
-            className="text-[11px] text-amber-400 hover:text-amber-300 font-bold px-2.5 py-1 bg-amber-500/10 border border-amber-500/20 rounded-lg transition-colors active:scale-95 shrink-0"
-          >
-            Identificar WhatsApp
-          </button>
-        </div>
+        renderClubPromoBanner(false)
       )}
 
       {/* Dica de Multi-Seleção */}
@@ -1375,6 +1817,21 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
         </div>
       </div>
 
+      {/* Convite Clube VIP na Etapa Final (caso ainda não seja assinante) */}
+      {!activeSubscription && tenant.plans_enabled !== false && (
+        <button
+          type="button"
+          onClick={() => openClubModal('join')}
+          className="w-full p-3 rounded-xl bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/30 flex items-center justify-between gap-2 text-left transition-all active:scale-[0.99]"
+        >
+          <span className="flex items-center gap-2 text-xs text-amber-200 min-w-0">
+            <Crown className="w-4 h-4 text-amber-400 shrink-0" />
+            <span className="truncate">Quer cortar pagando menos todo mês no <strong>Clube VIP</strong>?</span>
+          </span>
+          <span className="text-[11px] font-black text-amber-400 shrink-0">Ver Planos →</span>
+        </button>
+      )}
+
       {/* Formulário do Cliente com Altura 48px e Fonte 16px para iOS */}
       <div className="space-y-3.5">
         <div>
@@ -1536,6 +1993,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
           Acesso da Equipe
         </a>
       </footer>
+      {renderClubModal()}
     </div>
   );
 }

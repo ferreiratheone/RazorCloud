@@ -7,6 +7,7 @@ export interface Organization {
   address?: string;
   phone?: string;
   logo_url?: string;
+  club_banner_url?: string;
   plans_enabled?: boolean;
   products_enabled?: boolean;
   whatsapp_auto_enabled?: boolean;
@@ -156,6 +157,17 @@ export interface CustomerSubscription {
   created_at?: string;
   // Join
   plan?: MembershipPlan;
+}
+
+export interface SubscriptionLead {
+  id: string;
+  organization_id: string;
+  client_name: string;
+  client_phone: string;
+  plan_id?: string;
+  plan_name?: string;
+  status?: 'pending' | 'approved' | 'dismissed';
+  created_at: string;
 }
 
 // --- RELATÓRIOS E MÉTRICAS FINANCEIRAS ---

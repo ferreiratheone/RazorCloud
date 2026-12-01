@@ -10,6 +10,7 @@ import type {
   TimeSlot,
   MembershipPlan,
   CustomerSubscription,
+  SubscriptionLead,
   Product,
   FinancialMetrics
 } from '@/src/types/database';
@@ -119,12 +120,22 @@ export const DataService = {
           }
 
           if (userProfile && userProfile.organization_id) {
-            const orgCols = 'id, name, slug, address, phone, logo_url, plans_enabled, products_enabled, whatsapp_auto_enabled, whatsapp_api_url, whatsapp_api_instance, whatsapp_api_token, whatsapp_reminder_hours, whatsapp_msg_confirmation, whatsapp_msg_reminder, created_at, updated_at';
-            const { data: orgData } = await supabase
+            const orgColsWithBanner = 'id, name, slug, address, phone, logo_url, club_banner_url, plans_enabled, products_enabled, whatsapp_auto_enabled, whatsapp_api_url, whatsapp_api_instance, whatsapp_api_token, whatsapp_reminder_hours, whatsapp_msg_confirmation, whatsapp_msg_reminder, created_at, updated_at';
+            const orgColsFallback = 'id, name, slug, address, phone, logo_url, plans_enabled, products_enabled, whatsapp_auto_enabled, whatsapp_api_url, whatsapp_api_instance, whatsapp_api_token, whatsapp_reminder_hours, whatsapp_msg_confirmation, whatsapp_msg_reminder, created_at, updated_at';
+            let { data: orgData, error: orgErr } = await supabase
               .from('organizations')
-              .select(orgCols)
+              .select(orgColsWithBanner)
               .eq('id', userProfile.organization_id)
               .maybeSingle();
+
+            if (orgErr && orgErr.message?.includes('club_banner_url')) {
+              const retry = await supabase
+                .from('organizations')
+                .select(orgColsFallback)
+                .eq('id', userProfile.organization_id)
+                .maybeSingle();
+              orgData = retry.data as any;
+            }
 
             if (orgData) {
               setLocalData('saved_org_' + authUserId, orgData);
@@ -194,14 +205,26 @@ export const DataService = {
     if (isSupabaseConfigured()) {
       try {
         // Seleção segura de colunas públicas (omite whatsapp_api_token de visitantes anônimos)
-        const publicOrgCols = 'id, name, slug, address, phone, logo_url, plans_enabled, products_enabled, whatsapp_auto_enabled, whatsapp_reminder_hours, whatsapp_msg_confirmation, whatsapp_msg_reminder, created_at, updated_at';
+        const publicOrgColsWithBanner = 'id, name, slug, address, phone, logo_url, club_banner_url, plans_enabled, products_enabled, whatsapp_auto_enabled, whatsapp_reminder_hours, whatsapp_msg_confirmation, whatsapp_msg_reminder, created_at, updated_at';
+        const publicOrgColsFallback = 'id, name, slug, address, phone, logo_url, plans_enabled, products_enabled, whatsapp_auto_enabled, whatsapp_reminder_hours, whatsapp_msg_confirmation, whatsapp_msg_reminder, created_at, updated_at';
+
+        const fetchPublicOrg = async (filter: { column?: 'slug' | 'id'; value?: string }): Promise<{ data: Organization | null; error: any }> => {
+          const buildQuery = async (cols: string): Promise<{ data: Organization | null; error: any }> => {
+            const q = supabase.from('organizations').select(cols);
+            const res = filter.column && filter.value
+              ? await q.eq(filter.column, filter.value).maybeSingle()
+              : await q.limit(1).maybeSingle();
+            return { data: res.data as unknown as Organization | null, error: res.error };
+          };
+          const res = await buildQuery(publicOrgColsWithBanner);
+          if (res.error && res.error.message?.includes('club_banner_url')) {
+            return buildQuery(publicOrgColsFallback);
+          }
+          return res;
+        };
 
         const targetSlug = slug || PRIMARY_ORGANIZATION_SLUG;
-        const { data, error } = await supabase
-          .from('organizations')
-          .select(publicOrgCols)
-          .eq('slug', targetSlug)
-          .maybeSingle();
+        const { data, error } = await fetchPublicOrg({ column: 'slug', value: targetSlug });
 
         if (data && !error) {
           setLocalData('current_org', data);
@@ -210,11 +233,7 @@ export const DataService = {
         }
 
         // Se buscou pelo slug e não encontrou, busca diretamente a organização principal (Fratres Barbearia)
-        const { data: mainOrg } = await supabase
-          .from('organizations')
-          .select(publicOrgCols)
-          .eq('id', PRIMARY_ORGANIZATION_ID)
-          .maybeSingle();
+        const { data: mainOrg } = await fetchPublicOrg({ column: 'id', value: PRIMARY_ORGANIZATION_ID });
 
         if (mainOrg) {
           setLocalData('current_org', mainOrg);
@@ -223,11 +242,7 @@ export const DataService = {
         }
 
         // Fallback: pega a primeira organização cadastrada no banco
-        const { data: firstOrg } = await supabase
-          .from('organizations')
-          .select(publicOrgCols)
-          .limit(1)
-          .maybeSingle();
+        const { data: firstOrg } = await fetchPublicOrg({});
 
         if (firstOrg) {
           setLocalData('current_org', firstOrg);
@@ -254,12 +269,24 @@ export const DataService = {
 
     if (isSupabaseConfigured()) {
       try {
-        const fullOrgCols = 'id, name, slug, address, phone, logo_url, plans_enabled, products_enabled, whatsapp_auto_enabled, whatsapp_api_url, whatsapp_api_instance, whatsapp_api_token, whatsapp_reminder_hours, whatsapp_msg_confirmation, whatsapp_msg_reminder, created_at, updated_at';
-        const { data, error } = await supabase
+        const fullOrgColsWithBanner = 'id, name, slug, address, phone, logo_url, club_banner_url, plans_enabled, products_enabled, whatsapp_auto_enabled, whatsapp_api_url, whatsapp_api_instance, whatsapp_api_token, whatsapp_reminder_hours, whatsapp_msg_confirmation, whatsapp_msg_reminder, created_at, updated_at';
+        const fullOrgColsFallback = 'id, name, slug, address, phone, logo_url, plans_enabled, products_enabled, whatsapp_auto_enabled, whatsapp_api_url, whatsapp_api_instance, whatsapp_api_token, whatsapp_reminder_hours, whatsapp_msg_confirmation, whatsapp_msg_reminder, created_at, updated_at';
+
+        let { data, error } = await supabase
           .from('organizations')
-          .select(fullOrgCols)
+          .select(fullOrgColsWithBanner)
           .eq('id', targetId)
           .maybeSingle();
+
+        if (error && error.message?.includes('club_banner_url')) {
+          const retry = await supabase
+            .from('organizations')
+            .select(fullOrgColsFallback)
+            .eq('id', targetId)
+            .maybeSingle();
+          data = retry.data as any;
+          error = retry.error;
+        }
 
         if (data && !error) {
           setLocalData('current_org', data);
@@ -281,6 +308,7 @@ export const DataService = {
       address: org.address,
       phone: org.phone,
       logo_url: org.logo_url,
+      club_banner_url: org.club_banner_url,
       plans_enabled: org.plans_enabled,
       products_enabled: org.products_enabled,
       whatsapp_auto_enabled: org.whatsapp_auto_enabled,
@@ -303,7 +331,8 @@ export const DataService = {
           const { data: userProfile } = await supabase
             .from('users')
             .select('organization_id')
-            .eq('id', authUserId)
+            .or(`id.eq.${authUserId},auth_user_id.eq.${authUserId}`)
+            .limit(1)
             .maybeSingle();
 
           if (userProfile?.organization_id) {
@@ -312,16 +341,31 @@ export const DataService = {
 
           const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetOrgId);
           if (isUuid) {
-            const { data, error } = await supabase
+            let { data, error } = await supabase
               .from('organizations')
               .update(payload)
               .eq('id', targetOrgId)
               .select()
               .single();
 
+            if (error && error.message?.includes('club_banner_url')) {
+              const fallbackPayload = { ...payload };
+              delete fallbackPayload.club_banner_url;
+              const retry = await supabase
+                .from('organizations')
+                .update(fallbackPayload)
+                .eq('id', targetOrgId)
+                .select()
+                .single();
+              data = retry.data;
+              error = retry.error;
+            }
+
             if (data && !error) {
-              setLocalData('saved_org_' + authUserId, data);
-              return data as Organization;
+              const merged = { ...data, club_banner_url: org.club_banner_url ?? (data as any).club_banner_url };
+              setLocalData('saved_org_' + authUserId, merged);
+              setLocalData('current_org', merged);
+              return merged as Organization;
             }
           }
         }
@@ -1909,6 +1953,87 @@ export const DataService = {
       const newUsed = sub.cuts_used + 1;
       await this.updateSubscription(subscriptionId, { cuts_used: newUsed }, orgId);
     }
+  },
+
+  // --- SOLICITAÇÕES DE NOVOS ASSINANTES (LEADS DO SITE) ---
+  async getSubscriptionLeads(orgId: string): Promise<SubscriptionLead[]> {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orgId);
+    if (isSupabaseConfigured() && isUuid) {
+      try {
+        const { data, error } = await supabase
+          .from('subscription_leads')
+          .select('id, organization_id, plan_id, plan_name, client_name, client_phone, status, created_at')
+          .eq('organization_id', orgId)
+          .eq('status', 'pending')
+          .order('created_at', { ascending: false });
+
+        if (!error && Array.isArray(data)) {
+          setLocalData('sub_leads_' + orgId, data);
+          return data as SubscriptionLead[];
+        }
+      } catch (e) {
+        console.warn('Erro ao carregar solicitações de assinatura do Supabase:', e);
+      }
+    }
+
+    return getLocalData<SubscriptionLead[]>('sub_leads_' + orgId, []);
+  },
+
+  async saveSubscriptionLead(lead: Omit<SubscriptionLead, 'id' | 'created_at'>): Promise<SubscriptionLead> {
+    const newId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'lead-' + Date.now();
+    const newLead: SubscriptionLead = {
+      ...lead,
+      id: newId,
+      status: 'pending',
+      created_at: new Date().toISOString(),
+    };
+
+    const isUuidOrg = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lead.organization_id);
+    if (isSupabaseConfigured() && isUuidOrg) {
+      try {
+        const isPlanUuid = lead.plan_id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(lead.plan_id);
+        const payload: any = {
+          id: newId,
+          organization_id: lead.organization_id,
+          plan_id: isPlanUuid ? lead.plan_id : null,
+          plan_name: lead.plan_name || null,
+          client_name: lead.client_name.trim(),
+          client_phone: lead.client_phone.trim(),
+          status: 'pending',
+        };
+        const { error } = await supabase.from('subscription_leads').insert([payload]);
+        if (error) {
+          console.warn('Fallback local para solicitação do Clube VIP:', error.message);
+        }
+      } catch (e) {
+        console.warn('Erro ao enviar solicitação do Clube VIP para o Supabase:', e);
+      }
+    }
+
+    const list = getLocalData<SubscriptionLead[]>('sub_leads_' + lead.organization_id, []);
+    const cleanNew = lead.client_phone.replace(/\D/g, '');
+    const filtered = list.filter(l => l.client_phone.replace(/\D/g, '') !== cleanNew);
+    const updated = [newLead, ...filtered];
+    setLocalData('sub_leads_' + lead.organization_id, updated);
+    return newLead;
+  },
+
+  async removeSubscriptionLead(orgId: string, leadId: string, finalStatus: 'approved' | 'dismissed' = 'dismissed'): Promise<void> {
+    const isUuidLead = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(leadId);
+    if (isSupabaseConfigured() && isUuidLead) {
+      try {
+        await supabase
+          .from('subscription_leads')
+          .update({ status: finalStatus })
+          .eq('id', leadId);
+      } catch (e) {
+        console.warn('Erro ao atualizar status da solicitação no Supabase:', e);
+      }
+    }
+
+    const list = getLocalData<SubscriptionLead[]>('sub_leads_' + orgId, []);
+    const updated = list.filter(l => l.id !== leadId);
+    setLocalData('sub_leads_' + orgId, updated);
   },
 
   // --- MOTOR DE CÁLCULO DE SLOTS DISPONÍVEIS ---

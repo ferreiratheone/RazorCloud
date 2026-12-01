@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS public.organizations (
 );
 
 -- Compatibilidade caso a tabela organizations já existisse sem as novas colunas
+ALTER TABLE IF EXISTS public.organizations ADD COLUMN IF NOT EXISTS club_banner_url TEXT;
 ALTER TABLE IF EXISTS public.organizations ADD COLUMN IF NOT EXISTS plans_enabled BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE IF EXISTS public.organizations ADD COLUMN IF NOT EXISTS products_enabled BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE IF EXISTS public.organizations ADD COLUMN IF NOT EXISTS whatsapp_auto_enabled BOOLEAN NOT NULL DEFAULT false;

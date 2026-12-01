@@ -437,3 +437,45 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.debitar_corte_assinante(UUID, TEXT) TO anon, authenticated;
+
+
+-- ------------------------------------------------------------------------------
+-- 8. ANÚNCIO DO CLUBE VIP E SOLICITAÇÕES DE ASSINANTES PELO SITE PÚBLICO
+-- ------------------------------------------------------------------------------
+ALTER TABLE IF EXISTS public.organizations ADD COLUMN IF NOT EXISTS club_banner_url TEXT;
+
+CREATE TABLE IF NOT EXISTS public.subscription_leads (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  plan_id UUID REFERENCES public.membership_plans(id) ON DELETE SET NULL,
+  plan_name TEXT,
+  client_name TEXT NOT NULL,
+  client_phone TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'dismissed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_subscription_leads_org_status ON public.subscription_leads (organization_id, status);
+CREATE INDEX IF NOT EXISTS idx_subscription_leads_plan_id ON public.subscription_leads (plan_id);
+
+ALTER TABLE public.subscription_leads ENABLE ROW LEVEL SECURITY;
+
+GRANT INSERT ON public.subscription_leads TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.subscription_leads TO authenticated;
+
+DROP POLICY IF EXISTS "Anon Insert Subscription Leads" ON public.subscription_leads;
+DROP POLICY IF EXISTS "Auth Manage Subscription Leads" ON public.subscription_leads;
+
+CREATE POLICY "Anon Insert Subscription Leads" ON public.subscription_leads
+  FOR INSERT TO anon
+  WITH CHECK (
+    status = 'pending'
+    AND organization_id IS NOT NULL
+    AND length(trim(client_name)) >= 2
+    AND length(regexp_replace(client_phone, '\D', '', 'g')) >= 8
+  );
+
+CREATE POLICY "Auth Manage Subscription Leads" ON public.subscription_leads
+  FOR ALL TO authenticated
+  USING (organization_id = (SELECT public.get_auth_org_id()))
+  WITH CHECK (organization_id = (SELECT public.get_auth_org_id()));
