@@ -608,7 +608,7 @@ export function PlansTab({ organization, onUpdateOrg, currentUser }: PlansTabPro
                 Anúncio do Clube no Site Público
               </h3>
               <p className="text-xs text-zinc-400">
-                Quando um cliente que ainda não é assinante acessa o site, este anúncio aparece para convidá-lo a enviar uma solicitação para você.
+                Quando um cliente que não é assinante clicar em "Identificar WhatsApp" por curiosidade e não tiver plano, esta imagem aparecerá perguntando se ele tem interesse em entrar para o clube.
               </p>
             </div>
 
