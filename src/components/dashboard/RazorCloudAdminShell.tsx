@@ -20,7 +20,8 @@ import {
   Check,
   AlertCircle,
   X,
-  Lock
+  Lock,
+  Sparkles
 } from 'lucide-react';
 import { DataService } from '@/src/lib/data-service';
 import { AgendaTab } from './tabs/AgendaTab';

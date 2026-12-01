@@ -627,7 +627,7 @@ export function PlansTab({ organization, onUpdateOrg, currentUser }: PlansTabPro
                   <img
                     src={clubBannerUrl}
                     alt="Prévia do Anúncio do Clube VIP"
-                    className="w-full h-44 object-cover"
+                    className="w-full h-48 object-contain bg-zinc-950"
                   />
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-3 flex items-center justify-between">
                     <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">

@@ -58,8 +58,12 @@ WHERE status IN ('confirmed', 'completed', 'pending');
 
 GRANT SELECT ON public.horarios_ocupados TO anon, authenticated;
 
+-- Garantir coluna club_banner_url antes das permissões de coluna em organizations
+ALTER TABLE IF EXISTS public.organizations ADD COLUMN IF NOT EXISTS club_banner_url TEXT;
+
 -- Permitir que anon consulte apenas status de agendamento na tabela base appointments (para alimentar a view)
--- Concede permissão de SELECT apenas nas colunas não sensíveis (sem vazar nome ou telefone de clientes)
+-- Revoga acesso amplo prévio e concede SELECT apenas nas colunas não sensíveis (sem vazar nome ou telefone de clientes)
+REVOKE ALL ON public.appointments FROM anon;
 GRANT SELECT (id, organization_id, user_id, start_time, end_time, status) ON public.appointments TO anon;
 
 DROP POLICY IF EXISTS "Anon Read Busy Slots" ON public.appointments;
@@ -90,7 +94,8 @@ WHERE active = true;
 
 GRANT SELECT ON public.barbeiros_publicos TO anon, authenticated;
 
--- Concede leitura anônima apenas nas colunas públicas da tabela users (sem expor senhas ou dados sensíveis)
+-- Revoga leitura irrestrita e concede leitura anônima apenas nas colunas públicas da tabela users (sem expor email, telefone ou senhas)
+REVOKE ALL ON public.users FROM anon;
 GRANT SELECT (id, organization_id, full_name, role, avatar_url, rating, active, discount_type, discount_value, discount_badge) ON public.users TO anon;
 
 DROP POLICY IF EXISTS "Anon Read Public Barbers" ON public.users;
@@ -131,6 +136,15 @@ END $$;
 -- ------------------------------------------------------------------------------
 
 -- Tabela ORGANIZATIONS
+-- Restringe colunas públicas para não expor whatsapp_api_token / whatsapp_api_url para visitantes anônimos
+REVOKE ALL ON public.organizations FROM anon;
+GRANT SELECT (
+  id, name, slug, address, phone, logo_url, club_banner_url,
+  plans_enabled, products_enabled, whatsapp_auto_enabled,
+  whatsapp_reminder_hours, whatsapp_msg_confirmation, whatsapp_msg_reminder,
+  created_at, updated_at
+) ON public.organizations TO anon;
+
 DROP POLICY IF EXISTS "Public Read Organizations" ON public.organizations;
 DROP POLICY IF EXISTS "Tenant Manage Own Organization" ON public.organizations;
 DROP POLICY IF EXISTS "Enable read access for all users" ON public.organizations;
@@ -479,3 +493,61 @@ CREATE POLICY "Auth Manage Subscription Leads" ON public.subscription_leads
   FOR ALL TO authenticated
   USING (organization_id = (SELECT public.get_auth_org_id()))
   WITH CHECK (organization_id = (SELECT public.get_auth_org_id()));
+
+
+-- ------------------------------------------------------------------------------
+-- 9. SEGURANÇA AUTH: Elegibilidade de Troca de Senha sem expor tabela users
+-- ------------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.verificar_elegibilidade_troca_senha(TEXT);
+
+CREATE OR REPLACE FUNCTION public.verificar_elegibilidade_troca_senha(p_email TEXT)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_user RECORD;
+  v_org_phone TEXT;
+  v_owner RECORD;
+  v_can_change BOOLEAN;
+BEGIN
+  IF p_email IS NULL OR length(trim(p_email)) < 4 THEN
+    RETURN jsonb_build_object('found', false);
+  END IF;
+
+  SELECT id, organization_id, role, COALESCE(password_changes_count, 0) AS changes_count
+  INTO v_user
+  FROM public.users
+  WHERE lower(email) = lower(trim(p_email))
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('found', false);
+  END IF;
+
+  v_can_change := (v_user.role <> 'barber') OR (v_user.changes_count < 1);
+
+  SELECT phone INTO v_org_phone
+  FROM public.organizations
+  WHERE id = v_user.organization_id
+  LIMIT 1;
+
+  SELECT full_name, phone INTO v_owner
+  FROM public.users
+  WHERE organization_id = v_user.organization_id
+    AND role IN ('owner', 'admin')
+  LIMIT 1;
+
+  RETURN jsonb_build_object(
+    'found', true,
+    'role', v_user.role,
+    'password_changes_count', v_user.changes_count,
+    'can_change', v_can_change,
+    'owner_phone', COALESCE(NULLIF(v_org_phone, ''), COALESCE(v_owner.phone, '')),
+    'owner_name', COALESCE(v_owner.full_name, 'Administrador')
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.verificar_elegibilidade_troca_senha(TEXT) TO anon, authenticated;

@@ -703,7 +703,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
                   <img
                     src={tenant.club_banner_url}
                     alt={`Clube de Assinantes - ${tenant.name}`}
-                    className="w-full max-h-64 object-cover"
+                    className="w-full max-h-72 object-contain bg-zinc-950 mx-auto"
                   />
                   <div className="p-3.5 bg-zinc-950/95 border-t border-amber-500/20 space-y-1">
                     <p className="text-xs font-bold text-amber-300">
@@ -754,11 +754,10 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
                           key={opt.id}
                           type="button"
                           onClick={() => setClubPlanChoice(opt.id)}
-                          className={`p-3 rounded-xl border text-center transition-all active:scale-95 ${
-                            isSelected
+                          className={`p-3 rounded-xl border text-center transition-all active:scale-95 ${isSelected
                               ? 'bg-amber-500/20 border-amber-500 text-amber-200 shadow-sm'
                               : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
-                          }`}
+                            }`}
                         >
                           <span className="text-base block mb-0.5">{opt.icon}</span>
                           <span className="text-xs font-extrabold block">{opt.id}</span>
@@ -831,8 +830,8 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
       : `https://wa.me/?text=${encodeURIComponent(whatsappText)}`;
 
     return (
-      <div className="min-h-screen bg-zinc-950 text-zinc-50 flex flex-col items-center justify-between p-4 selection:bg-zinc-800 selection:text-white">
-        <div className="w-full max-w-md my-auto py-8 text-center space-y-6">
+      <div className="min-h-dvh bg-zinc-950 text-zinc-50 flex flex-col items-center justify-between p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] selection:bg-zinc-800 selection:text-white">
+        <div className="w-full max-w-md my-auto py-6 text-center space-y-5">
           <div className="w-16 h-16 rounded-3xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto shadow-2xl">
             <CheckCircle2 className="w-8 h-8" />
           </div>
@@ -1020,15 +1019,15 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
           </span>
         </div>
       ) : tenant && tenant.plans_enabled !== false ? (
-        <div className="flex items-center justify-between p-2.5 bg-zinc-900/60 border border-zinc-800/80 rounded-xl text-xs">
-          <span className="text-zinc-400 flex items-center gap-1.5 text-[11px]">
+        <div className="flex items-center justify-between gap-2 px-3 py-2 min-h-[44px] bg-zinc-900/60 border border-zinc-800/80 rounded-xl text-xs">
+          <span className="text-zinc-400 flex items-center gap-1.5 text-[11px] min-w-0">
             <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>É do <strong>Clube de Assinantes</strong>?</span>
+            <span className="truncate">É do <strong>Clube de Assinantes</strong>?</span>
           </span>
           <button
             type="button"
             onClick={openIdentifyModal}
-            className="text-[11px] text-amber-400 hover:text-amber-300 font-bold px-2.5 py-1 bg-amber-500/10 border border-amber-500/20 rounded-lg transition-colors active:scale-95 shrink-0"
+            className="text-[11px] text-amber-400 hover:text-amber-300 font-bold px-3 py-1.5 min-h-[34px] bg-amber-500/10 border border-amber-500/20 rounded-lg transition-colors active:scale-95 shrink-0"
           >
             Identificar WhatsApp
           </button>
@@ -1113,7 +1112,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
                       )}
                     </div>
 
-                    <h3 className="font-bold text-sm sm:text-base text-white group-hover:text-zinc-100 truncate">
+                    <h3 className="font-bold text-sm sm:text-base text-white group-hover:text-zinc-100 line-clamp-2 leading-snug">
                       {srv.name}
                     </h3>
 
@@ -1164,9 +1163,9 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
 
       {/* Barra Fixa Flutuante de Checkout quando há serviços selecionados */}
       {selectedServicesList.length > 0 ? (
-        <div className="sticky bottom-0 -mx-4 -mb-4 sm:-mx-7 sm:-mb-7 p-4 sm:p-5 bg-zinc-900/98 backdrop-blur-xl border-t border-zinc-800/90 flex items-center justify-between z-20 rounded-b-3xl shadow-2xl mt-5 safe-area-bottom">
-          <div>
-            <p className="text-xs text-zinc-400 font-medium">
+        <div className="sticky bottom-0 -mx-4 -mb-4 sm:-mx-7 sm:-mb-7 p-4 sm:p-5 bg-zinc-900/95 backdrop-blur-xl border-t border-zinc-800/90 flex items-center justify-between gap-3 z-20 rounded-b-3xl shadow-2xl mt-5 safe-area-bottom">
+          <div className="min-w-0">
+            <p className="text-xs text-zinc-400 font-medium truncate">
               {selectedServicesList.length} {selectedServicesList.length === 1 ? 'serviço' : 'serviços'} • {totalServicesDuration} min
             </p>
             <p className="text-lg font-extrabold text-emerald-400">
@@ -1185,7 +1184,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
                 setStep(2);
               }
             }}
-            className="min-h-[48px] bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold px-6 py-3 rounded-2xl text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/25 transition-all active:scale-95"
+            className="min-h-[48px] bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold px-5 sm:px-6 py-3 rounded-2xl text-sm flex items-center gap-2 shadow-lg shadow-emerald-500/25 transition-all active:scale-95 shrink-0"
           >
             Avançar <ArrowRight className="w-4 h-4" />
           </button>
@@ -1696,37 +1695,37 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
   );
 
   return (
-    <div className="min-h-screen bg-zinc-950 font-sans text-zinc-50 flex flex-col items-center justify-between selection:bg-zinc-800 selection:text-white max-w-full overflow-x-hidden pb-[max(2rem,env(safe-area-inset-bottom))]">
+    <div className="min-h-dvh bg-zinc-950 font-sans text-zinc-50 flex flex-col items-center justify-between selection:bg-zinc-800 selection:text-white max-w-full overflow-x-hidden pb-[max(1.5rem,env(safe-area-inset-bottom))]">
 
       {/* Header White-Label da Barbearia com Safe Area Top */}
-      <header className="w-full max-w-xl px-4 sm:px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-5 flex flex-col items-center justify-center text-center">
+      <header className="w-full max-w-xl px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-3 sm:pt-6 sm:pb-5 flex flex-col items-center justify-center text-center">
         {tenant.logo_url ? (
           <img
             src={tenant.logo_url}
             alt={tenant.name}
-            className="w-16 h-16 rounded-2xl object-cover mb-3 border border-zinc-800 shadow-xl"
+            className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover mb-2.5 sm:mb-3 border border-zinc-800 shadow-xl"
             onError={(e) => (e.currentTarget.style.display = 'none')}
           />
         ) : (
-          <div className="w-14 h-14 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-3 shadow-xl">
-            <Scissors className="w-6 h-6 text-zinc-100" strokeWidth={1.5} />
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-2.5 sm:mb-3 shadow-xl">
+            <Scissors className="w-5 h-5 sm:w-6 sm:h-6 text-zinc-100" strokeWidth={1.5} />
           </div>
         )}
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white mb-1">{tenant.name}</h1>
+        <h1 className="text-xl sm:text-3xl font-bold tracking-tight text-white mb-1">{tenant.name}</h1>
         {tenant.address && (
-          <p className="text-xs sm:text-sm text-zinc-400 flex items-center justify-center gap-1.5 px-2">
-            <MapPin className="w-3.5 h-3.5 text-zinc-500 shrink-0" /> {tenant.address}
+          <p className="text-[11px] sm:text-sm text-zinc-400 flex items-center justify-center gap-1.5 px-2 leading-snug max-w-sm">
+            <MapPin className="w-3.5 h-3.5 text-zinc-500 shrink-0" /> <span>{tenant.address}</span>
           </p>
         )}
         {tenant.phone && (
-          <p className="text-xs text-zinc-500 flex items-center justify-center gap-1 mt-1">
+          <p className="text-[11px] sm:text-xs text-zinc-500 flex items-center justify-center gap-1 mt-1">
             <Phone className="w-3.5 h-3.5 text-zinc-600 shrink-0" /> {tenant.phone}
           </p>
         )}
       </header>
 
       {/* Container Principal do Wizard (sem overflow-hidden restritivo para permitir scroll natural fluido) */}
-      <main className="w-full max-w-md px-3 sm:px-4 flex-1 flex flex-col justify-start">
+      <main className="w-full max-w-md sm:max-w-lg px-3 sm:px-4 flex-1 flex flex-col justify-start">
         <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-3xl p-4 sm:p-7 backdrop-blur-xl relative shadow-2xl flex flex-col max-w-full">
 
           {/* Header de Progresso Dinâmico */}

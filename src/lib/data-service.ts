@@ -688,20 +688,23 @@ export const DataService = {
 
     if (isSupabaseConfigured()) {
       try {
-        // 1. Tenta buscar da tabela users (se autenticado no painel administrativo)
-        const { data: usersData, error: usersErr } = await supabase
-          .from('users')
-          .select('id, organization_id, email, full_name, role, avatar_url, phone, rating, active, password_changes_count, discount_type, discount_value, discount_badge, created_at, updated_at')
-          .eq('organization_id', targetOrgId)
-          .order('role', { ascending: true });
+        // 1. Tenta buscar da tabela users apenas se houver sessão autenticada (evita 401 no mobile para clientes anônimos)
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (sessionData?.session) {
+          const { data: usersData, error: usersErr } = await supabase
+            .from('users')
+            .select('id, organization_id, email, full_name, role, avatar_url, phone, rating, active, password_changes_count, discount_type, discount_value, discount_badge, created_at, updated_at')
+            .eq('organization_id', targetOrgId)
+            .order('role', { ascending: true });
 
-        if (!usersErr && Array.isArray(usersData) && usersData.length > 0) {
-          const map = new Map<string, UserProfile>();
-          for (const b of localList) map.set(b.id, b);
-          for (const b of (usersData as UserProfile[])) map.set(b.id, b);
-          const merged = Array.from(map.values());
-          setLocalData('team_' + targetOrgId, merged);
-          return merged;
+          if (!usersErr && Array.isArray(usersData) && usersData.length > 0) {
+            const map = new Map<string, UserProfile>();
+            for (const b of localList) map.set(b.id, b);
+            for (const b of (usersData as UserProfile[])) map.set(b.id, b);
+            const merged = Array.from(map.values());
+            setLocalData('team_' + targetOrgId, merged);
+            return merged;
+          }
         }
 
         // 2. Se for visitante anônimo (cliente agendando onde a tabela users é protegida por RLS),
@@ -1152,6 +1155,24 @@ export const DataService = {
 
     if (isSupabaseConfigured()) {
       try {
+        // 1. Tenta RPC segura que não expõe tabela users nem senhas para anônimos
+        const { data: rpcData, error: rpcErr } = await (supabase as any)
+          .rpc('verificar_elegibilidade_troca_senha', { p_email: cleanEmail });
+
+        if (!rpcErr && rpcData && typeof rpcData === 'object') {
+          if (rpcData.found) {
+            return {
+              found: true,
+              role: rpcData.role,
+              password_changes_count: Number(rpcData.password_changes_count) || 0,
+              can_change: Boolean(rpcData.can_change),
+              owner_phone: rpcData.owner_phone || '',
+              owner_name: rpcData.owner_name || 'Administrador',
+            };
+          }
+          return { found: false, can_change: false, error: 'Conta não encontrada para o e-mail informado.' };
+        }
+
         const { data: userProfile } = await supabase
           .from('users')
           .select('*, organizations(*)')
@@ -1916,7 +1937,7 @@ export const DataService = {
       return (
         s.status === 'active' &&
         (cleanSubPhone.includes(cleanInputPhone) || cleanInputPhone.includes(cleanSubPhone) ||
-         (cleanSubPhone.length >= 8 && cleanInputPhone.endsWith(cleanSubPhone.slice(-8))))
+          (cleanSubPhone.length >= 8 && cleanInputPhone.endsWith(cleanSubPhone.slice(-8))))
       );
     });
 
@@ -2047,7 +2068,15 @@ export const DataService = {
     const dayOfWeek = targetDate.getDay();
 
     const isSpecificBarber = barberId && barberId !== 'any';
-    const schedules = await this.getSchedules(orgId, isSpecificBarber ? barberId : null);
+    const dateKey = getLocalDateString(targetDate);
+
+    // Executa consultas em paralelo para reduzir latência no celular
+    const [schedules, occupiedSlots, team] = await Promise.all([
+      this.getSchedules(orgId, isSpecificBarber ? barberId : null),
+      this.getOccupiedSlots(orgId, dateKey),
+      this.getTeam(orgId),
+    ]);
+
     const daySchedule = schedules.find(s => s.day_of_week === dayOfWeek);
 
     if (!daySchedule || daySchedule.is_closed) {
@@ -2057,10 +2086,6 @@ export const DataService = {
     const [startHour, startMin] = daySchedule.start_time.split(':').map(Number);
     const [endHour, endMin] = daySchedule.end_time.split(':').map(Number);
 
-    const dateKey = getLocalDateString(targetDate);
-    // Utiliza a view pública de horários ocupados (Zero vazamento de dados de clientes / LGPD)
-    const occupiedSlots = await this.getOccupiedSlots(orgId, dateKey);
-    const team = await this.getTeam(orgId);
     const totalBarberCount = Math.max(1, team.filter(t => t.active !== false).length);
 
     const slots: TimeSlot[] = [];
