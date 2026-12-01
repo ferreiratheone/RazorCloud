@@ -436,13 +436,13 @@ export default function RazorCloudAdminShell({
 
       {/* Modal de Segurança e Senha de Acesso (Bottom Sheet no Mobile) */}
       {isPasswordModalOpen && (
-        <div 
+        <div
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsPasswordModalOpen(false);
           }}
           className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto overflow-x-hidden animate-in fade-in duration-200"
         >
-          <div 
+          <div
             onClick={(e) => e.stopPropagation()}
             className="bg-zinc-900 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl max-w-md w-full p-5 sm:p-6 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-2xl space-y-4 max-h-[88dvh] overflow-y-auto flex flex-col"
           >
@@ -472,11 +472,10 @@ export default function RazorCloudAdminShell({
               <button
                 type="button"
                 onClick={() => setAccountModalTab('security')}
-                className={`flex-1 py-2 font-bold text-center border-b-2 transition-colors flex items-center justify-center gap-1.5 ${
-                  accountModalTab === 'security'
+                className={`flex-1 py-2 font-bold text-center border-b-2 transition-colors flex items-center justify-center gap-1.5 ${accountModalTab === 'security'
                     ? 'border-emerald-400 text-white'
                     : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                }`}
+                  }`}
               >
                 <KeyRound className="w-3.5 h-3.5" />
                 <span>Senha & Acesso</span>
@@ -485,11 +484,10 @@ export default function RazorCloudAdminShell({
               <button
                 type="button"
                 onClick={() => setAccountModalTab('discount')}
-                className={`flex-1 py-2 font-bold text-center border-b-2 transition-colors flex items-center justify-center gap-1.5 ${
-                  accountModalTab === 'discount'
+                className={`flex-1 py-2 font-bold text-center border-b-2 transition-colors flex items-center justify-center gap-1.5 ${accountModalTab === 'discount'
                     ? 'border-emerald-400 text-white'
                     : 'border-transparent text-zinc-400 hover:text-zinc-200'
-                }`}
+                  }`}
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                 <span>Preço Promocional</span>
@@ -530,33 +528,30 @@ export default function RazorCloudAdminShell({
                     <button
                       type="button"
                       onClick={() => setDiscountType('none')}
-                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all ${
-                        discountType === 'none'
+                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all ${discountType === 'none'
                           ? 'bg-zinc-800 text-white border-zinc-600 shadow-sm'
                           : 'bg-zinc-950/60 text-zinc-400 border-zinc-800 hover:text-white'
-                      }`}
+                        }`}
                     >
                       Desativado
                     </button>
                     <button
                       type="button"
                       onClick={() => setDiscountType('percentage')}
-                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all ${
-                        discountType === 'percentage'
+                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all ${discountType === 'percentage'
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-sm'
                           : 'bg-zinc-950/60 text-zinc-400 border-zinc-800 hover:text-white'
-                      }`}
+                        }`}
                     >
                       Porcentagem (%)
                     </button>
                     <button
                       type="button"
                       onClick={() => setDiscountType('fixed')}
-                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all ${
-                        discountType === 'fixed'
+                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all ${discountType === 'fixed'
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-sm'
                           : 'bg-zinc-950/60 text-zinc-400 border-zinc-800 hover:text-white'
-                      }`}
+                        }`}
                     >
                       Valor Fixo (R$)
                     </button>
@@ -661,128 +656,128 @@ export default function RazorCloudAdminShell({
             ) : (
               <div className="space-y-4">
                 {/* Visualização da Senha Atual com o Olho */}
-            <div className="p-3.5 bg-zinc-950/70 border border-zinc-800 rounded-xl space-y-2">
-              <label className="text-xs text-zinc-400 font-medium block">
-                Sua Senha Atual
-              </label>
-              <div className="relative">
-                <input
-                  type={showCurrentPassword ? 'text' : 'password'}
-                  readOnly
-                  value={currentUser.access_password || '••••••••'}
-                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl pl-3 pr-10 py-2.5 text-xs text-white focus:outline-none font-mono tracking-wider cursor-default"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                  className="absolute right-3 top-2.5 text-zinc-400 hover:text-white p-0.5 transition-colors"
-                  title={showCurrentPassword ? "Ocultar senha" : "Ver senha atual"}
-                >
-                  {showCurrentPassword ? <EyeOff className="w-4 h-4 text-emerald-400" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-              <p className="text-[11px] text-zinc-500">
-                {showCurrentPassword ? '👁️ Sua senha atual está visível.' : 'Clique no olho acima para visualizar sua senha atual.'}
-              </p>
-            </div>
-
-            {/* Mensagens de Sucesso ou Erro */}
-            {passwordSuccess && (
-              <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs flex items-center gap-2">
-                <Check className="w-4 h-4 shrink-0" />
-                <span>{passwordSuccess}</span>
-              </div>
-            )}
-            {passwordError && (
-              <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{passwordError}</span>
-              </div>
-            )}
-
-            {/* Bloco de Regra: Barbeiro que já alterou 1 vez */}
-            {!isOwner && (currentUser.password_changes_count || 0) >= 1 ? (
-              <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-xl space-y-3">
-                <div className="flex items-start gap-2.5">
-                  <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-                  <div>
-                    <h4 className="text-xs font-bold text-amber-300">Limite de Alteração Atingido (1/1)</h4>
-                    <p className="text-[11px] text-zinc-300 mt-1 leading-relaxed">
-                      Você já realizou sua alteração de senha permitida pelo sistema. Caso tenha esquecido ou precise de uma nova senha, comunique o <strong>administrador/dono da barbearia</strong> para que ele redefina seu acesso.
-                    </p>
-                  </div>
-                </div>
-
-                {organization.phone && (
-                  <a
-                    href={`https://wa.me/55${organization.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
-                      `Olá! Sou o barbeiro ${currentUser.full_name} da Fratres Barbearia. Preciso que você redefina minha senha de acesso ao painel, pois já utilizei minha alteração permitida.`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors shadow-sm"
-                  >
-                    <MessageSquare className="w-4 h-4" /> Solicitar Redefinição ao Dono no WhatsApp
-                  </a>
-                )}
-              </div>
-            ) : (
-              /* Formulário de Alteração de Senha (Dono ou Barbeiro com 0 alterações) */
-              <form onSubmit={handleChangePassword} className="space-y-3 pt-1">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs text-zinc-400 font-medium">Definir Nova Senha</label>
-                    {!isOwner && (
-                      <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20 font-semibold">
-                        1 alteração disponível
-                      </span>
-                    )}
-                  </div>
+                <div className="p-3.5 bg-zinc-950/70 border border-zinc-800 rounded-xl space-y-2">
+                  <label className="text-xs text-zinc-400 font-medium block">
+                    Sua Senha Atual
+                  </label>
                   <div className="relative">
                     <input
-                      type={showNewPassword ? 'text' : 'password'}
-                      required
-                      value={newPasswordInput}
-                      onChange={(e) => setNewPasswordInput(e.target.value)}
-                      placeholder="Mínimo 6 caracteres"
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl pl-3 pr-10 py-2.5 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600 font-mono tracking-wider"
+                      type={showCurrentPassword ? 'text' : 'password'}
+                      readOnly
+                      value={currentUser.access_password || '••••••••'}
+                      className="w-full bg-zinc-900 border border-zinc-800 rounded-xl pl-3 pr-10 py-2.5 text-xs text-white focus:outline-none font-mono tracking-wider cursor-default"
                     />
                     <button
                       type="button"
-                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      onClick={() => setShowCurrentPassword(!showCurrentPassword)}
                       className="absolute right-3 top-2.5 text-zinc-400 hover:text-white p-0.5 transition-colors"
-                      title={showNewPassword ? "Ocultar" : "Mostrar"}
+                      title={showCurrentPassword ? "Ocultar senha" : "Ver senha atual"}
                     >
-                      {showNewPassword ? <EyeOff className="w-4 h-4 text-emerald-400" /> : <Eye className="w-4 h-4" />}
+                      {showCurrentPassword ? <EyeOff className="w-4 h-4 text-emerald-400" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
-                  {!isOwner && (
-                    <p className="text-[10px] text-zinc-500 mt-1.5 leading-relaxed">
-                      ⚠️ Atenção: você só consegue alterar esta senha <strong>1 vez</strong>. Se esquecer a próxima vez, precisará pedir ao administrador/dono para redefinir.
-                    </p>
-                  )}
+                  <p className="text-[11px] text-zinc-500">
+                    {showCurrentPassword ? '👁️ Sua senha atual está visível.' : 'Clique no olho acima para visualizar sua senha atual.'}
+                  </p>
                 </div>
 
-                <div className="flex gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsPasswordModalOpen(false)}
-                    className="flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs py-3 rounded-xl transition-colors min-h-[44px]"
-                  >
-                    Fechar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSavingPassword || !newPasswordInput.trim()}
-                    className="flex-1 bg-white text-zinc-950 hover:bg-zinc-200 font-bold text-xs py-3 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 min-h-[44px]"
-                  >
-                    {isSavingPassword ? 'Salvando...' : 'Confirmar Nova Senha'}
-                  </button>
-                </div>
-              </form>
+                {/* Mensagens de Sucesso ou Erro */}
+                {passwordSuccess && (
+                  <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs flex items-center gap-2">
+                    <Check className="w-4 h-4 shrink-0" />
+                    <span>{passwordSuccess}</span>
+                  </div>
+                )}
+                {passwordError && (
+                  <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{passwordError}</span>
+                  </div>
+                )}
+
+                {/* Bloco de Regra: Barbeiro que já alterou 1 vez */}
+                {!isOwner && (currentUser.password_changes_count || 0) >= 1 ? (
+                  <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-xl space-y-3">
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                      <div>
+                        <h4 className="text-xs font-bold text-amber-300">Limite de Alteração Atingido (1/1)</h4>
+                        <p className="text-[11px] text-zinc-300 mt-1 leading-relaxed">
+                          Você já realizou sua alteração de senha permitida pelo sistema. Caso tenha esquecido ou precise de uma nova senha, comunique o <strong>administrador/dono da barbearia</strong> para que ele redefina seu acesso.
+                        </p>
+                      </div>
+                    </div>
+
+                    {organization.phone && (
+                      <a
+                        href={`https://wa.me/55${organization.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                          `Olá! Sou o barbeiro ${currentUser.full_name} da Fratres Barbearia. Preciso que você redefina minha senha de acesso ao painel, pois já utilizei minha alteração permitida.`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2.5 rounded-xl flex items-center justify-center gap-2 transition-colors shadow-sm"
+                      >
+                        <MessageSquare className="w-4 h-4" /> Solicitar Redefinição ao Dono no WhatsApp
+                      </a>
+                    )}
+                  </div>
+                ) : (
+                  /* Formulário de Alteração de Senha (Dono ou Barbeiro com 0 alterações) */
+                  <form onSubmit={handleChangePassword} className="space-y-3 pt-1">
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs text-zinc-400 font-medium">Definir Nova Senha</label>
+                        {!isOwner && (
+                          <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20 font-semibold">
+                            1 alteração disponível
+                          </span>
+                        )}
+                      </div>
+                      <div className="relative">
+                        <input
+                          type={showNewPassword ? 'text' : 'password'}
+                          required
+                          value={newPasswordInput}
+                          onChange={(e) => setNewPasswordInput(e.target.value)}
+                          placeholder="Mínimo 6 caracteres"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl pl-3 pr-10 py-2.5 text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600 font-mono tracking-wider"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPassword(!showNewPassword)}
+                          className="absolute right-3 top-2.5 text-zinc-400 hover:text-white p-0.5 transition-colors"
+                          title={showNewPassword ? "Ocultar" : "Mostrar"}
+                        >
+                          {showNewPassword ? <EyeOff className="w-4 h-4 text-emerald-400" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                      {!isOwner && (
+                        <p className="text-[10px] text-zinc-500 mt-1.5 leading-relaxed">
+                          ⚠️ Atenção: você só consegue alterar esta senha <strong>1 vez</strong>. Se esquecer a próxima vez, precisará pedir ao administrador/dono para redefinir.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsPasswordModalOpen(false)}
+                        className="flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs py-3 rounded-xl transition-colors min-h-[44px]"
+                      >
+                        Fechar
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isSavingPassword || !newPasswordInput.trim()}
+                        className="flex-1 bg-white text-zinc-950 hover:bg-zinc-200 font-bold text-xs py-3 rounded-xl transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 min-h-[44px]"
+                      >
+                        {isSavingPassword ? 'Salvando...' : 'Confirmar Nova Senha'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
             )}
-          </div>
-        )}
           </div>
         </div>
       )}

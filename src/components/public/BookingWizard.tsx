@@ -755,8 +755,8 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
                           type="button"
                           onClick={() => setClubPlanChoice(opt.id)}
                           className={`p-3 rounded-xl border text-center transition-all active:scale-95 ${isSelected
-                              ? 'bg-amber-500/20 border-amber-500 text-amber-200 shadow-sm'
-                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                            ? 'bg-amber-500/20 border-amber-500 text-amber-200 shadow-sm'
+                            : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
                             }`}
                         >
                           <span className="text-base block mb-0.5">{opt.icon}</span>
