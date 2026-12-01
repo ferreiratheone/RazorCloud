@@ -97,7 +97,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
   const [confirmedBarber, setConfirmedBarber] = useState<UserProfile | null>(null);
 
   const [isClubModalOpen, setIsClubModalOpen] = useState(false);
-  const [selectedLeadPlanId, setSelectedLeadPlanId] = useState<string>('');
+  const [clubPlanChoice, setClubPlanChoice] = useState<'Apenas Cabelo' | 'Cabelo e Barba'>('Apenas Cabelo');
   const [identifyNotFound, setIdentifyNotFound] = useState(false);
   const [checkingIdentify, setCheckingIdentify] = useState(false);
 
@@ -235,7 +235,6 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
           setProfessionals(teamList.filter(p => p.active !== false));
           setProducts(prodList.filter(p => p.active !== false));
           setPlans(activePlans);
-          if (activePlans.length > 0) setSelectedLeadPlanId(activePlans[0].id);
         } else {
           // Fallback seguro
           const fallbackOrg: Organization = {
@@ -259,7 +258,6 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
           setProfessionals(teamList.filter(p => p.active !== false));
           setProducts(prodList.filter(p => p.active !== false));
           setPlans(activePlans);
-          if (activePlans.length > 0) setSelectedLeadPlanId(activePlans[0].id);
         }
       } catch (e) {
         console.error('Erro ao carregar dados da barbearia:', e);
@@ -298,9 +296,7 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
 
   const openIdentifyModal = () => {
     setIdentifyNotFound(false);
-    if (plans.length > 0 && !selectedLeadPlanId) {
-      setSelectedLeadPlanId(plans[0].id);
-    }
+    setClubPlanChoice('Apenas Cabelo');
     setIsClubModalOpen(true);
   };
 
@@ -603,8 +599,14 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
     if (!isClubModalOpen || !tenant) return null;
 
     const cleanShopPhone = (tenant.phone || '').replace(/\D/g, '');
-    const selectedPlanObj = plans.find(p => p.id === selectedLeadPlanId) || plans[0];
-    const ownerWhatsAppText = `👑 *Interesse no Clube de Assinantes VIP*\n\nOlá! Fui consultar meu WhatsApp no site da *${tenant.name}* e tenho interesse em entrar para o Clube!\n\n📱 *Meu WhatsApp:* ${clientPhone}${clientName ? `\n👤 *Nome:* ${clientName}` : ''}${selectedPlanObj ? `\n⭐ *Plano:* ${selectedPlanObj.name} (R$ ${Number(selectedPlanObj.price).toFixed(2)}/mês)` : ''}`;
+    const hairOnlyPlan = plans.find(p => !p.name.toLowerCase().includes('barba'));
+    const hairBeardPlan = plans.find(p => p.name.toLowerCase().includes('barba'));
+    const matchedPlan = clubPlanChoice === 'Apenas Cabelo' ? hairOnlyPlan : hairBeardPlan;
+    const planLabelWithPrice = matchedPlan
+      ? `${clubPlanChoice} (R$ ${Number(matchedPlan.price).toFixed(2)}/mês)`
+      : clubPlanChoice;
+
+    const ownerWhatsAppText = `👑 *Interesse no Clube de Assinantes VIP*\n\nOlá! Fui consultar meu WhatsApp no site da *${tenant.name}* e tenho interesse em entrar para o Clube!\n\n📱 *Meu WhatsApp:* ${clientPhone}${clientName ? `\n👤 *Nome:* ${clientName}` : ''}\n⭐ *Plano escolhido:* ${planLabelWithPrice}`;
     const ownerWhatsAppUrl = cleanShopPhone
       ? `https://wa.me/55${cleanShopPhone}?text=${encodeURIComponent(ownerWhatsAppText)}`
       : `https://wa.me/?text=${encodeURIComponent(ownerWhatsAppText)}`;
@@ -730,13 +732,48 @@ export default function RazorCloudBookingPage({ slug = 'fratresbarbearia' }: Boo
                 </div>
               )}
 
-              {/* Pergunta Direta + Sim / Não */}
+              {/* Pergunta Direta + Escolha do Plano + Sim / Não */}
               <div className="p-4 rounded-2xl bg-zinc-950/80 border border-zinc-800 space-y-3 text-center">
                 <p className="text-sm font-extrabold text-white">
                   Tem interesse em entrar pro clube?
                 </p>
 
-                <div className="grid grid-cols-2 gap-3">
+                {/* Opção de qual plano deseja: Apenas Cabelo ou Cabelo e Barba */}
+                <div className="space-y-1.5 text-left">
+                  <span className="text-[11px] font-semibold text-zinc-400 block text-center">
+                    Qual plano você prefere?
+                  </span>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {([
+                      { id: 'Apenas Cabelo' as const, icon: '✂️', plan: hairOnlyPlan },
+                      { id: 'Cabelo e Barba' as const, icon: '💈', plan: hairBeardPlan },
+                    ]).map((opt) => {
+                      const isSelected = clubPlanChoice === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setClubPlanChoice(opt.id)}
+                          className={`p-3 rounded-xl border text-center transition-all active:scale-95 ${
+                            isSelected
+                              ? 'bg-amber-500/20 border-amber-500 text-amber-200 shadow-sm'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                          }`}
+                        >
+                          <span className="text-base block mb-0.5">{opt.icon}</span>
+                          <span className="text-xs font-extrabold block">{opt.id}</span>
+                          {opt.plan && (
+                            <span className="text-[10px] font-bold text-emerald-400 block mt-0.5">
+                              R$ {Number(opt.plan.price).toFixed(2)}/mês
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-1">
                   <button
                     type="button"
                     onClick={() => {
